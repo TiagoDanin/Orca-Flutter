@@ -4,7 +4,7 @@
   "execution": "trusted-worker",
   "id": "flutter",
   "name": "Flutter",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Flutter and Dart support for Orca",
   "author": {
     "name": "Tiago Danin"
