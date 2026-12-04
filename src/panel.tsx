@@ -177,7 +177,7 @@ function LaunchConfigurations() {
             key={c.name}
             icon="play"
             title={c.name}
-            description={c.args.length > 0 ? c.args.join(' ') : undefined}
+            description={[c.preCommand ? `runs: ${c.preCommand}` : '', c.args.join(' ')].filter(Boolean).join(' · ') || undefined}
             current={c.name === chosen}
             onPress={() => void pickConfiguration(c.name)}
           />

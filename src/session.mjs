@@ -188,7 +188,11 @@ export function createSession(orca, onChange) {
         return null
       }
     }
-    return parseLaunchConfigurations(read('launch.json'), read('tasks.json'))
+    try {
+      return parseLaunchConfigurations(read('launch.json'), read('tasks.json'))
+    } catch (error) {
+      throw new Error(`Invalid .vscode/launch.json or tasks.json: ${error.message}`)
+    }
   }
 
   async function configurations() {
@@ -201,7 +205,8 @@ export function createSession(orca, onChange) {
     configuration = found.name
     await orca.storage.set('configuration', configuration)
     onChange()
-    return `Configuration: ${configuration}`
+    // The task command comes from the repository and runs in the terminal, so show it at selection time.
+    return `Configuration: ${configuration}${found.preCommand ? ` (runs \`${found.preCommand}\` before flutter run)` : ''}`
   }
 
   async function choose(next) {

@@ -62,6 +62,12 @@ Orca has no launch contribution point, so Run reads the workspace's `.vscode/lau
   `preLaunchTask` command before `flutter run`: `./setup_env.sh uat && fvm flutter run --flavor uat -d <device>`.
 - `preLaunchTask` matches a `label` in `.vscode/tasks.json`; a task with no `command` is skipped.
 - No entry selected: plain `flutter run`, as before.
+- Only `args` and `preLaunchTask` are used. `cwd`, `env`, `deviceId`, `toolArgs`, `${workspaceFolder}`-style
+  variables, `dependsOn` and the `args` of a task are ignored.
+- The task command comes from the repository and runs unreviewed in the terminal. It is shown in the
+  panel and when you select the entry, so select entries only in repositories you trust.
+- Chaining uses `&&`, so Windows needs PowerShell 7+ (Windows PowerShell 5.1 has no `&&`).
+- A `launch.json` or `tasks.json` that does not parse fails Run with the parse error instead of falling back to plain `flutter run`.
 
 SSH workspaces have no local files, so the list is empty there.
 

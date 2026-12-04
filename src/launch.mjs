@@ -91,6 +91,7 @@ const plain = /^[A-Za-z0-9_@%+=:,./-]+$/
 const shellQuote = (value) => (plain.test(value) ? value : `'${value.replaceAll("'", `'\\''`)}'`)
 
 // `[preLaunchTask &&] flutter run <args> -d <device>`. Values come from the repository's own launch.json.
+// shortcut: `&&` assumes PowerShell 7+ on Windows (not 5.1), revisit if Orca exposes the terminal shell.
 export function runCommandText(base, args = [], preCommand = null, deviceId = null) {
   const parts = [base, ...args.map(shellQuote)]
   if (deviceId) parts.push('-d', shellQuote(deviceId))
