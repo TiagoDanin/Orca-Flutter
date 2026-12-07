@@ -4,7 +4,7 @@
   "execution": "trusted-worker",
   "id": "flutter",
   "name": "Flutter",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Flutter and Dart support for Orca",
   "author": {
     "name": "Tiago Danin"
@@ -16,7 +16,7 @@
     "alt": "Flutter for Orca: the Orca window with code, the Flutter panel buttons Run, Hot Reload, Devices and Analyze, and a phone preview"
   },
   "engines": {
-    "orca": ">=1.4.259"
+    "orca": ">=1.4.280"
   },
   "pluginApi": 1,
   "main": "main.mjs",
@@ -38,14 +38,26 @@
     },
     {
       "kind": "settings:own"
+    },
+    {
+      "kind": "notifications:show"
     }
   ],
   "contributes": {
+    "events": [
+      {
+        "on": "workspace.changed"
+      }
+    ],
     "panels": [
       {
         "id": "flutter",
         "title": "Flutter",
-        "icon": "layers",
+        "icon": {
+          "path": "M14.314 0L2.3 12 6 15.7 21.684.013h-7.357zm.014 11.072L7.857 17.53l6.47 6.47H21.7l-6.46-6.468 6.46-6.46h-7.37z",
+          "viewBox": "0 0 24 24",
+          "mode": "fill"
+        },
         "entry": "src/panel.tsx",
         "ui": "components"
       }
@@ -348,6 +360,13 @@
         "description": "Runs dart format on a Dart file before an explicit save.",
         "type": "boolean",
         "default": false
+      },
+      {
+        "key": "notifyOnFailure",
+        "title": "Notify on failure",
+        "description": "Shows a desktop notification when a build, hot reload or hot restart fails in the Flutter run terminal.",
+        "type": "boolean",
+        "default": true
       },
       {
         "key": "sdkMode",

@@ -12,8 +12,10 @@ async function load() {
   const commands = []
   const panels = []
   const hooks = []
+  const events = []
   const orca = {
     log() {},
+    events: { on: (event) => events.push(event) },
     commands: { register: (id) => commands.push(id) },
     panels: { handle: (name) => panels.push(name), post() {} },
     hooks: { on: (event) => hooks.push(event) },
@@ -28,8 +30,20 @@ async function load() {
   } finally {
     globalThis.setInterval = realSetInterval
   }
-  return { commands, panels, hooks }
+  return { commands, panels, hooks, events }
 }
+
+test('the worker listens to every event the manifest declares', async () => {
+  const { events } = await load()
+  assert.deepEqual(events.sort(), manifest.contributes.events.map((e) => e.on).sort())
+})
+
+test('the capabilities cover the host calls the worker makes', () => {
+  const kinds = manifest.capabilities.map((c) => c.kind)
+  const source = ['../main.mjs', './session.mjs'].map((f) => readFileSync(new URL(f, import.meta.url), 'utf8')).join('\n')
+  const needs = { 'notifications.show': 'notifications:show','terminal.sendText': 'terminal:send', 'terminal.read': 'terminal:read' }
+  for (const [call, kind] of Object.entries(needs)) if (source.includes(`'${call}'`)) assert.ok(kinds.includes(kind), `${call} needs ${kind}`)
+})
 
 test('the worker registers exactly the commands the manifest declares', async () => {
   const { commands } = await load()

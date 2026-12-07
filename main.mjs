@@ -110,6 +110,15 @@ export default async function activate(orca) {
   orca.panels.handle('flutter.analyze', () => session.analyze())
   orca.panels.handle('flutter.openFile', async ({ path }) => ({ message: await session.openFile(path) }))
 
+  // The panel lists devices and projects of the focused workspace, so it reloads them when another gets focus.
+  // The event also fires when terminals open or close, and the first one is the current context.
+  let focusedId
+  orca.events.on('workspace.changed', ({ context }) => {
+    const id = context?.workspaceId ?? null
+    if (focusedId !== undefined && id !== focusedId) orca.panels.post('flutter.workspace', {})
+    focusedId = id
+  })
+
   // Runs on an explicit save from an editor tab (not autosave), before the file is written.
   let reloadTimer
   orca.hooks.on('editor.save.before', async (event, next) => {

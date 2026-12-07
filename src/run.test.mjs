@@ -187,3 +187,18 @@ test('toggle values follow Dart-Code', () => {
   assert.equal(nextValue(TOGGLES.slowAnimations, 1), 5)
   assert.equal(nextValue(TOGGLES.slowAnimations, 5), 1)
 })
+
+import { detectFailure } from './run.mjs'
+import { workspaceIdOf } from './session.mjs'
+
+test('detectFailure returns the newest failure line, or null', () => {
+  assert.equal(detectFailure(['Reloaded 1 of 10 libraries']), null)
+  assert.equal(detectFailure(['Hot reload was rejected: x', 'lib/a.dart:3:1: Error: bad']), 'lib/a.dart:3:1: Error: bad')
+  assert.equal(detectFailure(['Running Gradle task assembleDebug...', 'Gradle task assembleDebug failed with exit code 1']), 'Gradle task assembleDebug failed with exit code 1')
+})
+
+test('workspaceIdOf refuses a null context (no workspace focused)', () => {
+  assert.throws(() => workspaceIdOf(null), /Focus a workspace first/)
+  assert.throws(() => workspaceIdOf({}), /Focus a workspace first/)
+  assert.equal(workspaceIdOf({ workspaceId: 'w1' }), 'w1')
+})

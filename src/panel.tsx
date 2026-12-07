@@ -155,9 +155,15 @@ const analyze = () =>
 const openProblem = (file: string) =>
   guarded(async () => (await plugin.request('flutter.openFile', { path: file })).message)
 
+
 /** Runs once before the first render; what it pushes to `subscriptions` ends with the panel. */
 export function setup(ctx: { subscriptions: unknown[] }): void {
   ctx.subscriptions.push(plugin.on('flutter.state', apply))
+  ctx.subscriptions.push(plugin.on('flutter.workspace', refreshAll))
+  refreshAll()
+}
+
+function refreshAll(): void {
   void refreshConfigurations()
   void refreshDevices()
   void refreshEmulators()
@@ -427,12 +433,12 @@ export default function Panel() {
         <Heading>Flutter for Orca</Heading>
         <Text muted size="xs">(unofficial) by Tiago Danin</Text>
       </Stack>
+      {last ? <Text tone={last.tone}>{last.text}</Text> : null}
       <LaunchConfigurations />
       <DebugSessions />
       <Devices />
       <DevTools />
       <FlutterTools />
-      {last ? <Text tone={last.tone}>{last.text}</Text> : null}
     </Stack>
   )
 }

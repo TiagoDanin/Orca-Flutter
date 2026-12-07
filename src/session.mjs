@@ -5,6 +5,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
 import {
   DEVTOOLS_PAGES,
+  detectFailure,
   detectState,
   extractLinks,
   isInside,
@@ -95,9 +96,14 @@ export async function sdkMode(orca) {
   return SDK_MODES.includes(mode) ? mode : 'auto'
 }
 
-async function focusedWorkspace(orca) {
-  const ctx = await orca.host.call('workspace.readContext', {})
+// workspace.readContext answers null when no workspace is focused.
+export function workspaceIdOf(ctx) {
   if (!ctx?.workspaceId) throw new Error('Focus a workspace first')
+  return ctx.workspaceId
+}
+
+async function focusedWorkspace(orca) {
+  const ctx = { workspaceId: workspaceIdOf(await orca.host.call('workspace.readContext', {})) }
   const { workspaces } = await orca.host.call('workspace.list', {})
   const ws = workspaces.find((w) => w.id === ctx.workspaceId)
   // shortcut: FVM is detected only on this machine; SSH and runtime workspaces use plain `flutter`. Revisit with remote support.
@@ -676,6 +682,16 @@ export function createSession(orca, onChange) {
     tooling?.then((t) => t.stop()).catch(() => {})
   }
 
+  // shortcut: failures are told apart by their text, so an identical failure that stays in the 60 lines read is
+  // notified once. Revisit if repeated identical failures should notify again.
+  async function notifyFailure(lines) {
+    const failure = detectFailure(lines)
+    if (!failure || failure === run.failure) return
+    run = { ...run, failure }
+    if ((await orca.settings.get('notifyOnFailure')) === false) return
+    await orca.host.call('notifications.show', { title: `Flutter: ${run.title} failed`, body: failure.slice(0, 200) }).catch((e) => orca.log(String(e?.message ?? e)))
+  }
+
   async function tick() {
     const current = run
     if (!current) return
@@ -687,7 +703,9 @@ export function createSession(orca, onChange) {
       if (await terminalGone(current) && run === current) setRun(null)
       return
     }
-    if (run === current) {
+    if (run === current) await notifyFailure(lines)
+    // By id: notifyFailure replaces the object.
+    if (run?.terminalId === current.terminalId) {
       const state = detectState(lines)
       const links = { ...run.links, ...extractLinks(lines) }
       if (state === 'idle') setRun(null)

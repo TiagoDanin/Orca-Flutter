@@ -81,6 +81,14 @@ export function detectState(lines) {
   return null
 }
 
+// The newest line of `flutter run` output that reports a failed build, reload or restart, or null.
+const FAILURES = /Hot (reload|restart) was rejected|Compilation failed|Failed to build|Gradle task .* failed|Build failed|\.dart:\d+:\d+: Error:/
+
+export function detectFailure(lines) {
+  for (let i = lines.length - 1; i >= 0; i--) if (FAILURES.test(lines[i])) return lines[i].trim()
+  return null
+}
+
 // `flutter run` prints "The Flutter DevTools debugger and profiler on <device> is available at: <url>" and
 // "A Dart VM Service on <device> is available at: <url>".
 export function extractLinks(lines) {

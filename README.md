@@ -50,6 +50,7 @@ Settings, under the plugin in Orca's Settings:
 | `hotReloadOnSave` | on | Sends `r` to the running app after an explicit save of a Dart file. Autosave does not trigger it. |
 | `formatOnSave` | off | Runs `dart format` on a Dart file before an explicit save. |
 | `sdkMode` | auto | `auto` follows the FVM pin, `fvm` always uses FVM, `flutter` never does. |
+| `notifyOnFailure` | on | Desktop notification when a build, hot reload or hot restart fails in the run terminal. |
 
 ## Launch configurations
 
