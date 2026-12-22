@@ -103,5 +103,46 @@ export async function toggle(uri, name) {
   return value
 }
 
+const MAX_NODES = 1500
+
+// An inspector diagnostics node as a Tree item. `locations` keeps where each widget is created.
+export function widgetItems(root, locations = new Map()) {
+  let count = 0
+  const visit = (node, depth) => {
+    if (!node || count >= MAX_NODES || depth > 15) return null
+    const key = `w${count++}`
+    const at = node.creationLocation
+    if (typeof at?.file === 'string') locations.set(key, { file: at.file, line: at.line })
+    // Past the depth a Tree takes, the descendants are listed under the last level.
+    const flat = (nodes) => (nodes ?? []).flatMap((n) => [n, ...flat(n.children)])
+    const below = depth === 15 ? flat(node.children).map((n) => ({ ...n, children: [] })) : (node.children ?? [])
+    const children = below.map((n) => visit(n, Math.min(depth + 1, 15))).filter(Boolean)
+    return {
+      key,
+      label: String(node.description ?? node.widgetRuntimeType ?? 'Widget').slice(0, 200),
+      ...(at?.file ? { description: `${String(at.file).split('/').pop()}:${at.line}` } : {}),
+      ...(children.length ? { children } : {})
+    }
+  }
+  const item = visit(root, 0)
+  return { items: item ? [item] : [], locations }
+}
+
+// The widgets the project creates, as the DevTools inspector's summary tree.
+export async function widgetTree(uri, projectDir) {
+  const method = 'ext.flutter.inspector.getRootWidgetSummaryTree'
+  const client = await createVmClient(uri)
+  try {
+    const isolateId = await isolateFor(client, method)
+    // Tells the inspector which files are the project's, so the summary keeps their widgets.
+    await client.call('ext.flutter.inspector.addPubRootDirectories', { isolateId, arg0: projectDir }).catch(() => {})
+    const answer = await client.call(method, { isolateId, objectGroup: 'orca-tree' })
+    return widgetItems(answer?.result)
+  } finally {
+    await client.call('ext.flutter.inspector.disposeGroup', {}).catch(() => {})
+    client.close()
+  }
+}
+
 // Dart-Code flutter.cancelInspectWidget: turns the widget selection mode off.
 export const cancelInspect = (uri) => callExtension(uri, 'ext.flutter.inspector.show', { enabled: false })
