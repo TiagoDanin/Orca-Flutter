@@ -644,7 +644,7 @@ export function createSession(orca, onChange) {
 
   // Folders with a pubspec.yaml under the workspace, up to 3 levels deep (Dart-Code projectSearchDepth is 5).
   function projectFolders(root, depth = 3) {
-    const skip = new Set(['node_modules', 'build', 'ios', 'android', 'macos', 'linux', 'windows', 'web', 'submodules'])
+    const skip = new Set(['node_modules', 'build', 'ios', 'android', 'macos', 'linux', 'windows', 'web'])
     const found = []
     const walk = (dir, level) => {
       if (existsSync(join(dir, 'pubspec.yaml'))) found.push(dir)

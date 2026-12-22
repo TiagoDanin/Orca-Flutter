@@ -97,9 +97,9 @@ orca plugin validate .
 
 The tests check the parsers against real CLI output, `dart format` through the real `dart`, and that the manifest, the worker and the panel agree on command and request names.
 
-`submodules/Dart-Code` and `submodules/Flutter` are the upstream extensions, kept as reference. The plugin never reads from them directly. `scripts/sync.sh` updates them, copies the Dart grammar and license into `syntaxes/`, regenerates `templates/` from the Dart-Code snippets and validates the manifest.
+[Dart-Code](https://github.com/Dart-Code/Dart-Code) and [Flutter](https://github.com/Dart-Code/Flutter) are the upstream extensions, kept as reference. The plugin never reads from them directly. `scripts/sync.sh` clones them into `.upstream/`, copies the Dart grammar and license into `syntaxes/`, regenerates `templates/` from the Dart-Code snippets and validates the manifest. The commit of each one is pinned in `scripts/upstream.lock`: the script moves to the latest and updates the file, or stays on the pinned commits with `--no-update`.
 
-Orca's Git tree reader rejects submodules in an installed plugin. Publish from a branch or tag that does not contain `submodules/`.
+They are not Git submodules because Orca refuses to install or list a plugin whose tree has one.
 
 ## Credits and license
 

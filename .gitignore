@@ -1,3 +1,5 @@
 # Written by the flutter CLI when it runs from this folder (the tests and the plugin do that)
 .flutter
 .flutter_tool_state
+# Upstream clones made by scripts/sync.sh
+.upstream/
