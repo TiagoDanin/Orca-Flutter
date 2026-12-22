@@ -18,7 +18,7 @@ while read -r name url sha; do
 done < <(tr -d '\r' < "$LOCK")
 printf '%s' "$pinned" > "$LOCK"
 
-D=.upstream/Dart-Code/syntaxes
+D=.upstream/Dart-Code/extensions/dart/syntaxes
 cp "$D/dart.json" syntaxes/dart.tmLanguage.json
 cp "$D/dart.json.license" syntaxes/dart-LICENSE.txt
 # syntaxes/language-configuration.json is ours: the Dart-Code one uses array surroundingPairs, which Orca rejects.

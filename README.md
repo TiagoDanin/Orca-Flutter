@@ -1,6 +1,6 @@
 # Orca Flutter
 
-Flutter and Dart support for [Orca](https://orca.dev), modeled on the `Dart-Code.flutter` and `Dart-Code.dart-code` VS Code extensions. Orca plugins cannot load VS Code extensions, so this is a separate plugin that covers what Orca's plugin API allows.
+Flutter and Dart support for [Orca](https://orca.dev), modeled on [Dart-Code](https://github.com/Dart-Code/Dart-Code), the `Dart-Code.dart-code` and `Dart-Code.flutter` VS Code extensions. Orca plugins cannot load VS Code extensions, so this is a separate plugin that covers what Orca's plugin API allows.
 
 Status: early. The pure logic is tested against the real `flutter` and `dart` CLIs. The sidebar, the DevTools pages and the widget preview were checked inside a running Orca. A full run on a device (debug session events in the sidebar, the VM service toggles through the panel) was only checked in parts: the toggles against a real VM service, the sidebar without a session.
 
@@ -97,7 +97,7 @@ orca plugin validate .
 
 The tests check the parsers against real CLI output, `dart format` through the real `dart`, and that the manifest, the worker and the panel agree on command and request names.
 
-[Dart-Code](https://github.com/Dart-Code/Dart-Code) and [Flutter](https://github.com/Dart-Code/Flutter) are the upstream extensions, kept as reference. The plugin never reads from them directly. `scripts/sync.sh` clones them into `.upstream/`, copies the Dart grammar and license into `syntaxes/`, regenerates `templates/` from the Dart-Code snippets and validates the manifest. The commit of each one is pinned in `scripts/upstream.lock`: the script moves to the latest and updates the file, or stays on the pinned commits with `--no-update`.
+[Dart-Code](https://github.com/Dart-Code/Dart-Code) holds both upstream extensions (`extensions/dart` and `extensions/flutter`) and is kept as reference. The plugin never reads from it directly. `scripts/sync.sh` clones it into `.upstream/`, copies the Dart grammar and license into `syntaxes/`, regenerates `templates/` from the Dart-Code snippets and validates the manifest. The commit is pinned in `scripts/upstream.lock`: the script moves to the latest and updates the file, or stays on the pinned commit with `--no-update`.
 
 They are not Git submodules because Orca refuses to install or list a plugin whose tree has one.
 

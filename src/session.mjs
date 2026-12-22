@@ -1,7 +1,7 @@
 import { exec, execFile, spawn } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { basename, dirname, join, relative } from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
 import {
   DEVTOOLS_PAGES,
@@ -18,6 +18,7 @@ import {
   parseEmulators,
   validDeviceId
 } from './run.mjs'
+import { DEBUG_SESSION_ID, editorHandlers } from './editor.mjs'
 import { killStale, killTree, pageUrl, startTooling } from './dtd.mjs'
 import { cancelInspect, toggle as toggleVm, vmWsUrl } from './vm.mjs'
 import { dartCommand, flutterCommand, SDK_MODES } from './sdk.mjs'
@@ -226,11 +227,11 @@ export function createSession(orca, onChange) {
   }
 
   async function choose(next) {
-    device = { id: next.id, name: next.name }
+    device = next && { id: next.id, name: next.name }
     await orca.storage.set('device', device)
     onChange()
     void syncTooling()
-    return `Device: ${device.name}`
+    return `Device: ${device?.name ?? 'none'}`
   }
 
   async function selectDevice(id) {
@@ -411,7 +412,7 @@ export function createSession(orca, onChange) {
     return run
       ? [
           {
-            id: 'flutter-run',
+            id: DEBUG_SESSION_ID,
             name: run.title,
             // DTD only accepts the websocket form (http://... gives "Connection failed").
             vmServiceUri: run.links.vmService ? (vmWsUrl(run.links.vmService) ?? undefined) : undefined,
@@ -441,7 +442,15 @@ export function createSession(orca, onChange) {
 
   async function registerEditor(t, ws) {
     const { client } = t
-    const ok = { type: 'Success' }
+    const handlers = editorHandlers({
+      // Like Dart-Code, no id clears the selection.
+      selectDevice: (id) => (id ? selectDevice(id) : choose(null)),
+      enablePlatform,
+      // The sidebar belongs to the workspace it was opened for, so it drives that run.
+      sendKey: (key, state) => send(runs.get(ws.id), key, state),
+      openFile,
+      openDevToolsPage
+    })
     await Promise.all([
       client.registerService('Editor', 'getDevices', async () => ({
         type: 'GetDevicesResult',
@@ -451,28 +460,10 @@ export function createSession(orca, onChange) {
       client.registerService('Editor', 'getDebugSessions', () => ({ type: 'GetDebugSessionsResult', debugSessions: debugSessions(ws.id) })),
       // shortcut: Orca gives plugins no cursor events, so there is no active location for the property editor.
       client.registerService('Editor', 'getActiveLocation', () => ({ type: 'ActiveLocation', selections: [] })),
-      client.registerService('Editor', 'selectDevice', async ({ deviceId }) => {
-        if (typeof deviceId === 'string') await selectDevice(deviceId)
-        return ok
-      }),
-      client.registerService('Editor', 'enablePlatformType', async ({ platformType }) => {
-        await enablePlatform(platformType)
-        return ok
-      }),
-      // The sidebar belongs to the workspace it was opened for, so it drives that run.
-      client.registerService('Editor', 'hotReload', async () => (await send(runs.get(ws.id), 'r', 'reloading'), ok)),
-      client.registerService('Editor', 'hotRestart', async () => (await send(runs.get(ws.id), 'R', 'restarting'), ok)),
-      client.registerService('Editor', 'navigateToCode', async ({ uri }) => {
-        if (typeof uri !== 'string' || !uri.startsWith('file:')) throw new Error('Unsupported URI scheme')
-        await openFile(fileURLToPath(uri))
-        return ok
-      }),
-      client.registerService(
-        'Editor',
-        'openDevToolsPage',
-        async (params) => (await openDevToolsPage(params), ok),
-        { supportsForceExternal: true }
-      )
+      ...['selectDevice', 'enablePlatformType', 'hotReload', 'hotRestart', 'navigateToCode'].map((method) =>
+        client.registerService('Editor', method, handlers[method])
+      ),
+      client.registerService('Editor', 'openDevToolsPage', handlers.openDevToolsPage, { supportsForceExternal: true })
     ])
     // Lets DevTools find the project's packages and their DevTools extensions.
     await client.setWorkspaceRoots([pathToFileURL(ws.path).toString()])
