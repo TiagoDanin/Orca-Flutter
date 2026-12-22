@@ -19,7 +19,7 @@
     "orca": ">=1.4.280"
   },
   "pluginApi": 1,
-  "main": "main.mjs",
+  "main": "src/worker/main.mjs",
   "capabilities": [
     {
       "kind": "workspace:read"
@@ -54,7 +54,7 @@
         "id": "dart-ide",
         "title": "Dart IDE",
         "extensions": [".dart"],
-        "entry": "editor/editor.ts",
+        "entry": "src/editor/editor.ts",
         "priority": "default"
       }
     ],
@@ -67,7 +67,7 @@
           "viewBox": "0 0 24 24",
           "mode": "fill"
         },
-        "entry": "src/panel.tsx",
+        "entry": "src/panel/panel.tsx",
         "ui": "components"
       }
     ],

@@ -2,16 +2,22 @@ import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import activate from '../main.mjs'
+import { DEVTOOLS_PAGES } from './worker/devtools/pages.mjs'
+import activate from './worker/main.mjs'
 
 const manifest = JSON.parse(readFileSync(new URL('../orca-plugin.json', import.meta.url), 'utf8'))
 
-const panelSources = () =>
-  readdirSync(new URL('.', import.meta.url))
-    .filter((file) => /^panel.*\.tsx$/.test(file))
-    .sort((a, b) => (a === 'panel.tsx' ? -1 : b === 'panel.tsx' ? 1 : 0))
-    .map((file) => readFileSync(new URL(file, import.meta.url), 'utf8'))
+const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8')
+
+// Every source file of a folder of src, joined.
+const sources = (folder, extension) =>
+  readdirSync(new URL(folder, import.meta.url), { recursive: true })
+    .map((file) => file.replaceAll('\\', '/'))
+    .filter((file) => extension.test(file) && !/\.(test|check)\./.test(file))
+    .map((file) => read(folder + file))
     .join('\n')
+
+const panelSources = () => sources('./panel/', /\.tsx?$/)
 
 // Loads the worker against a fake Orca and returns what it registered.
 async function load() {
@@ -46,9 +52,12 @@ test('the worker listens to every event the manifest declares', async () => {
 
 test('the capabilities cover the host calls the worker makes', () => {
   const kinds = manifest.capabilities.map((c) => c.kind)
-  const source = ['../main.mjs', './session.mjs'].map((f) => readFileSync(new URL(f, import.meta.url), 'utf8')).join('\n')
-  const needs = { 'notifications.show': 'notifications:show','terminal.sendText': 'terminal:send', 'terminal.read': 'terminal:read' }
-  for (const [call, kind] of Object.entries(needs)) if (source.includes(`'${call}'`)) assert.ok(kinds.includes(kind), `${call} needs ${kind}`)
+  const source = sources('./worker/', /\.mjs$/)
+  const needs = { 'notifications.show': 'notifications:show', 'terminal.sendText': 'terminal:send', 'terminal.read': 'terminal:read' }
+  for (const [call, kind] of Object.entries(needs)) {
+    assert.ok(source.includes(`'${call}'`), `the worker no longer calls ${call}`)
+    assert.ok(kinds.includes(kind), `${call} needs ${kind}`)
+  }
 })
 
 test('the worker registers exactly the commands the manifest declares', async () => {
@@ -76,18 +85,16 @@ test('the worker handles every hook the manifest declares', async () => {
 test('the panel only calls requests the worker handles', async () => {
   const { panels } = await load()
   const source = panelSources()
-  const requested = [...source.matchAll(/plugin\.request\('([^']+)'/g)].map((m) => m[1])
-  assert.ok(requested.length > 0)
+  const requested = [...source.matchAll(/(?:plugin\.request|ask)\('([^']+)'/g)].map((m) => m[1])
+  assert.ok(requested.length > 20)
   for (const name of new Set(requested)) assert.ok(panels.includes(name), name)
 })
 
 test('every action id the panel triggers exists in the manifest', () => {
-  const source = panelSources()
   const declared = new Set(manifest.contributes.commands.map((c) => c.id.replace('flutter.', '')))
-  const groups = source.slice(source.indexOf('const TOOL_GROUPS'), source.indexOf('function ToolList'))
   const ids = [
-    ...source.matchAll(/act\('([^']+)'\)/g),
-    ...groups.matchAll(/\{ id: '([^']+)', title:/g)
+    ...panelSources().matchAll(/act\('([^']+)'\)/g),
+    ...read('./panel/flutter-tools.tsx').matchAll(/\{ id: '([^']+)', title:/g)
   ].map((m) => m[1])
   assert.ok(ids.length > 20)
   for (const id of ids) assert.ok(declared.has(id), id)
@@ -100,10 +107,7 @@ test('the panel credits every author in git', (t) => {
   for (const name of new Set(log.stdout.split('\n').filter(Boolean))) assert.ok(listed.includes(`'${name}'`), name)
 })
 
-test('the panel DevTools pages match the ones in run.mjs', async () => {
-  const { DEVTOOLS_PAGES } = await import('./run.mjs')
-  const full = readFileSync(new URL('./panel.tsx', import.meta.url), 'utf8')
-  const source = full.slice(full.indexOf('const DEVTOOLS_PAGES'), full.indexOf('const DEVICE_ICONS'))
-  const ids = [...source.matchAll(/\{ id: '([a-z-]+)', title: '[^']+', icon: '[a-z-]+'/g)].map((m) => m[1])
+test('the panel DevTools pages match the ones in the worker', () => {
+  const ids = [...read('./panel/devtools.tsx').matchAll(/\{ id: '([a-z-]+)', title: '[^']+', icon: '[a-z-]+'/g)].map((m) => m[1])
   assert.deepEqual(ids, DEVTOOLS_PAGES.map((p) => p.id))
 })

@@ -1,5 +1,5 @@
 // What the Dart IDE editor takes from CodeMirror. scripts/bundle-codemirror.sh bundles it into
-// editor/codemirror.js, because an Orca editor frame cannot import npm packages.
+// src/editor/codemirror.js, because an Orca editor frame cannot import npm packages.
 export { basicSetup } from 'codemirror'
 export { EditorState, StateEffect, StateField, RangeSet } from '@codemirror/state'
 export { EditorView, keymap, gutter, GutterMarker, Decoration, hoverTooltip } from '@codemirror/view'
