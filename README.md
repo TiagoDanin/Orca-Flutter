@@ -19,6 +19,11 @@ Status: early. The pure logic is tested against the real `flutter` and `dart` CL
 | Problems | `dart analyze` results in a list. Clicking a problem opens the file. Dart Fix and Dart Format buttons. |
 | Project | Pub get, upgrade, outdated and add (and add dev), build_runner, gen-l10n, clean, get and clean for all projects, dart doc, tests and coverage, Flutter doctor, upgrade and create, open in Xcode and Android Studio, copy the VM service and DTD URIs. |
 | Files | Dart syntax highlighting, and New Dart file, StatelessWidget, StatefulWidget and AnimationController widget in the tab bar + menu. |
+| Configurations | Panel editor of `.vscode/launch.json` entries (entry point, flavor, dart defines, `cwd`, `env`, device id, other arguments), and an app picker for monorepos. |
+| Build | `flutter build` for APK, App Bundle, IPA, iOS, web, macOS, Windows and Linux, with the flavor and dart defines of the selected configuration. |
+| Tests | Tree of files, groups and tests. Run all, a file, a group, one test or only the failed ones, with line coverage per file. |
+| Dart IDE editor | The default editor for `.dart` files (Source stays in the view toggle), laid out like DartPad: CodeMirror with syntax colors, problems and the run console on the side, Run, Reload, Restart and Stop on top. Completion, definition, documentation on hover, quick fixes and refactors, rename and snippets through `dart language-server`; breakpoints, stepping, variables and expression evaluation through the VM service. |
+| Inspect and project | Widget tree that opens the source, device log (Android, iOS simulator), new Android emulator, dependencies with upgrade and remove, FVM versions, Flutter SDK path setting. |
 
 ## FVM
 
@@ -51,6 +56,7 @@ Settings, under the plugin in Orca's Settings:
 | `formatOnSave` | off | Runs `dart format` on a Dart file before an explicit save. |
 | `sdkMode` | auto | `auto` follows the FVM pin, `fvm` always uses FVM, `flutter` never does. |
 | `generateLocalizationsOnSave` | off | Runs `flutter gen-l10n` after an explicit save of an `.arb` file in a Flutter project. |
+| `flutterSdkPath` | empty | SDK folder holding `bin/flutter`, used when FVM does not apply. |
 | `notifyOnFailure` | on | Desktop notification when a build, hot reload or hot restart fails in the run terminal. |
 
 ## Launch configurations
@@ -64,8 +70,8 @@ Orca has no launch contribution point, so Run reads the workspace's `.vscode/lau
   `preLaunchTask` command before `flutter run`: `./setup_env.sh uat && fvm flutter run --flavor uat -d <device>`.
 - `preLaunchTask` matches a `label` in `.vscode/tasks.json`; a task with no `command` is skipped.
 - No entry selected: plain `flutter run`, as before.
-- Only `args` and `preLaunchTask` are used. `cwd`, `env`, `deviceId`, `toolArgs`, `${workspaceFolder}`-style
-  variables, `dependsOn` and the `args` of a task are ignored.
+- `args`, `toolArgs`, `program`, `cwd`, `env`, `deviceId`, `preLaunchTask` and `${workspaceFolder}` /
+  `${workspaceRoot}` are used. `dependsOn` and the `args` of a task are ignored.
 - The task command comes from the repository and runs unreviewed in the terminal. It is shown in the
   panel and when you select the entry, so select entries only in repositories you trust.
 - Chaining uses `&&`, so Windows needs PowerShell 7+ (Windows PowerShell 5.1 has no `&&`).
@@ -77,15 +83,13 @@ SSH workspaces have no local files, so the list is empty there.
 
 Orca has no contribution point for these, so they are not part of the plugin:
 
-- Breakpoints and stepping in the editor. DevTools has a debugger page, and it opens in a tab.
-- Completion, hover and quick fixes (no language server support).
-- Inline snippets. Templates for new files replace them.
+- Breakpoints, completion, hover, quick fixes and snippets in Orca's own editor. The Dart IDE editor has them, for files up to about 3 MB. Orca does not tell an editor which file it shows, so the plugin finds it by content.
 - Commands on the active editor file (go to super, imports, tests, sort members, toggle comment kind, fix all in workspace).
 - The Flutter Property Editor. The page needs the cursor position of the active editor (`Editor.getActiveLocation`) and the analysis server over DTD. Orca gives plugins no cursor events, so it loads and never shows a widget.
 - Panels inside the Orca sidebar for DevTools. A panel frame cannot embed a page (`frame-src 'none'`, no network), so DevTools, the sidebar and the widget preview are browser tabs opened with `orca tab create`. This needs the `orca` CLI; the plugin looks for `ORCA_CLI`, the macOS app bundle and `orca` on PATH.
 - DevTools pages and the sidebar need a local workspace, since the plugin starts `dart tooling-daemon` and `dart devtools` there. They stop when the worker restarts; pids are kept in plugin storage and stopped on the next start.
 
-Also not implemented: an explicit SDK path (PowerShell and cmd quote differently), creating emulators, opening in Android Studio or Xcode.
+The SDK path cannot contain spaces, because cmd, PowerShell and sh quote a program differently.
 
 Device and emulator listing and FVM detection work on local workspaces only. SSH workspaces use plain `flutter`.
 
@@ -104,4 +108,4 @@ They are not Git submodules because Orca refuses to install or list a plugin who
 
 ## Credits and license
 
-MIT, see `LICENSE`. The Dart grammar in `syntaxes/dart.tmLanguage.json` comes from `dart-lang/dart-syntax-highlight` (BSD-3, see `syntaxes/dart-LICENSE.txt`). The file templates are built from the Dart-Code snippets. The icon is the Flutter logo, a Google trademark.
+MIT, see `LICENSE`. The Dart grammar in `syntaxes/dart.tmLanguage.json` comes from `dart-lang/dart-syntax-highlight` (BSD-3, see `syntaxes/dart-LICENSE.txt`). `editor/codemirror.js` is [CodeMirror](https://codemirror.net) (MIT, see `editor/codemirror-LICENSE.txt`), rebuilt with `scripts/bundle-codemirror.sh`. The file templates are built from the Dart-Code snippets. The icon is the Flutter logo, a Google trademark.
