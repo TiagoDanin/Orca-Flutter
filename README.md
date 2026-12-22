@@ -8,7 +8,7 @@ Status: early. The pure logic is tested against the real `flutter` and `dart` CL
 
 | Area | Features |
 | --- | --- |
-| Run | `flutter run`, profile, release and attach on the selected device, and Rerun. One run per workspace; Run focuses its terminal, and the controls and status bar follow the focused workspace. Reload on save only targets the debug run of the workspace that owns the saved file. Appends the args of the selected `.vscode/launch.json` entry and runs its `preLaunchTask` first. |
+| Run | `flutter run`, profile, release and attach on the selected device, and Rerun. One run per workspace; Run focuses its terminal, and the controls and status bar follow the focused workspace. Reload on save only targets the debug run of the workspace that owns the saved file. Appends the `toolArgs` and `args` of the selected `.vscode/launch.json` entry and runs its `preLaunchTask` first. Launching an emulator selects it once it boots. |
 | Hot reload | Reload, restart and stop from the palette, shortcuts or panel. Optional reload on save. |
 | Debug tools | Widget inspector (and cancel), debug paint, repaint rainbow, slow animations, debug banner, baselines, performance overlay, platform, brightness, screenshot, widget and render tree dumps. The ones without a `flutter run` key go through the VM service, like Dart-Code. |
 | Flutter sidebar | `Flutter: Open Sidebar` opens the same sidebar the VS Code extension shows (Debug Sessions, Devices, DevTools, DevTools Extensions) in a browser tab inside Orca, split to the right. DevTools draws it; the plugin provides the `Editor` service in the Dart Tooling Daemon (devices, debug sessions, select device, enable platform, hot reload and restart, open DevTools page, navigate to code). |
@@ -50,6 +50,7 @@ Settings, under the plugin in Orca's Settings:
 | `hotReloadOnSave` | on | Sends `r` to the running app after an explicit save of a Dart file. Autosave does not trigger it. |
 | `formatOnSave` | off | Runs `dart format` on a Dart file before an explicit save. |
 | `sdkMode` | auto | `auto` follows the FVM pin, `fvm` always uses FVM, `flutter` never does. |
+| `generateLocalizationsOnSave` | off | Runs `flutter gen-l10n` after an explicit save of an `.arb` file in a Flutter project. |
 | `notifyOnFailure` | on | Desktop notification when a build, hot reload or hot restart fails in the run terminal. |
 
 ## Launch configurations

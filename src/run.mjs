@@ -17,6 +17,17 @@ export function parseDevices(stdout) {
     .map((d) => ({ id: d.id, name: String(d.name ?? d.id), platform: String(d.targetPlatform ?? ''), platformType: platformTypeOf(d.targetPlatform), emulatorId: typeof d.emulatorId === 'string' ? d.emulatorId : null }))
 }
 
+// Polls `list` for a device that was not there before, e.g. an emulator that is booting. `stop` gives up early.
+export async function waitForNewDevice(list, known, { stop = () => false, tries = 24, delay = 5000 } = {}) {
+  for (let i = 0; i < tries; i++) {
+    await new Promise((done) => setTimeout(done, delay))
+    if (stop()) return null
+    const found = (await list().catch(() => [])).find((d) => !known.has(d.id))
+    if (found) return stop() ? null : found
+  }
+  return null
+}
+
 // `flutter emulators` prints a table: "Id • Name • Manufacturer • Platform", then help text without bullets.
 export function parseEmulators(stdout) {
   const rows = []

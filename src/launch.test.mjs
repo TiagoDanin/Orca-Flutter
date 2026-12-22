@@ -50,6 +50,13 @@ test('launchConfigurations accepts missing files, a missing task list and a task
   assert.equal(launchConfigurations(LAUNCH, JSON.stringify({ tasks: [{ label: 'setup_uat_env', type: 'npm' }] }))[0].preCommand, null)
 })
 
+test('toolArgs come before args, and a device in them replaces the selected one', () => {
+  const [entry] = launchConfigurations('{"configurations": [{"type": "dart", "name": "x", "args": ["--no-dds"], "toolArgs": ["--flavor", "uat"]}]}', null)
+  assert.deepEqual(entry.args, ['--flavor', 'uat', '--no-dds'])
+  assert.equal(runCommandText('flutter run', ['-d', 'chrome'], null, 'emulator-5554'), 'flutter run -d chrome')
+  assert.equal(runCommandText('flutter run', ['--device-id=chrome'], null, 'emulator-5554'), 'flutter run --device-id=chrome')
+})
+
 test('runCommandText puts the preLaunchTask first and the device last', () => {
   assert.equal(
     runCommandText('fvm flutter run', ['--flavor', 'uat', '--no-dds'], './setup_env.sh uat', 'emulator-5554'),

@@ -80,7 +80,8 @@ export function launchConfigurations(launchText, tasksText) {
     const name = entry?.name
     const type = entry?.type
     if (typeof name !== 'string' || typeof type !== 'string' || !/^(dart|flutter)$/i.test(type)) continue
-    const args = Array.isArray(entry.args) ? entry.args.filter((a) => typeof a === 'string') : []
+    // Both end up on the `flutter run` line, `toolArgs` first, as in Dart-Code.
+    const args = [entry.toolArgs, entry.args].flatMap((list) => (Array.isArray(list) ? list.filter((a) => typeof a === 'string') : []))
     const preLaunchTask = typeof entry.preLaunchTask === 'string' ? entry.preLaunchTask : null
     list.push({ name, args, preLaunchTask, preCommand: preLaunchTask ? (commands.get(preLaunchTask) ?? null) : null })
   }
@@ -94,7 +95,9 @@ const shellQuote = (value) => (plain.test(value) ? value : `'${value.replaceAll(
 // shortcut: `&&` assumes PowerShell 7+ on Windows (not 5.1), revisit if Orca exposes the terminal shell.
 export function runCommandText(base, args = [], preCommand = null, deviceId = null) {
   const parts = [base, ...args.map(shellQuote)]
-  if (deviceId) parts.push('-d', shellQuote(deviceId))
+  // A device named in launch.json wins over the selected one.
+  const hasDevice = args.some((a) => /^(-d|--device-id)(=|$)/.test(a))
+  if (deviceId && !hasDevice) parts.push('-d', shellQuote(deviceId))
   const command = parts.join(' ')
   return preCommand ? `${preCommand} && ${command}` : command
 }

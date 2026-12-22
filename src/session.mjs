@@ -16,9 +16,11 @@ import {
   parseAnalyze,
   parseDevices,
   parseEmulators,
-  validDeviceId
+  validDeviceId,
+  waitForNewDevice
 } from './run.mjs'
 import { DEBUG_SESSION_ID, editorHandlers } from './editor.mjs'
+import { isFlutterPubspec } from './l10n.mjs'
 import { killStale, killTree, pageUrl, startTooling } from './dtd.mjs'
 import { cancelInspect, toggle as toggleVm, vmWsUrl } from './vm.mjs'
 import { dartCommand, flutterCommand, SDK_MODES } from './sdk.mjs'
@@ -189,8 +191,8 @@ export function createSession(orca, onChange) {
     return text
   }
 
-  async function devices() {
-    const ws = await focusedWorkspace(orca)
+  async function devices(target) {
+    const ws = target ?? (await focusedWorkspace(orca))
     const { stdout } = await runHere(`${ws.flutter} devices --machine`, ws)
     return parseDevices(stdout)
   }
@@ -226,7 +228,9 @@ export function createSession(orca, onChange) {
     return `Configuration: ${configuration}${found.preCommand ? ` (runs \`${found.preCommand}\` before flutter run)` : ''}`
   }
 
+  let choices = 0 // bumps on every device change, so a pending emulator watch knows it is outdated
   async function choose(next) {
+    choices++
     device = next && { id: next.id, name: next.name }
     await orca.storage.set('device', device)
     onChange()
@@ -255,7 +259,21 @@ export function createSession(orca, onChange) {
 
   async function launchEmulator(id) {
     if (!validDeviceId(id)) throw new Error(`Invalid emulator id: ${id}`)
-    return runCommand({ tool: 'flutter', title: 'Flutter: Launch Emulator', args: `emulators --launch ${id}` })
+    const ws = await focusedWorkspace(orca)
+    const before = await devices(ws).catch(() => null)
+    const text = await runCommand({ tool: 'flutter', title: 'Flutter: Launch Emulator', args: `emulators --launch ${id}` })
+    // As in Dart-Code: drop the old device and pick the emulator once it shows up, so Run does not hit the old one.
+    await choose(null)
+    if (before) void selectNewDevice(ws, new Set(before.map((d) => d.id)))
+    return text
+  }
+
+  async function selectNewDevice(ws, known) {
+    const mine = choices
+    const found = await waitForNewDevice(() => devices(ws), known, { stop: () => choices !== mine })
+    if (!found) return
+    await choose(found)
+    orca.panels.post('flutter.workspace', {}) // the panel reloads its device list
   }
 
   const launching = new Set() // workspace ids
@@ -648,7 +666,7 @@ export function createSession(orca, onChange) {
     return found
   }
 
-  const isFlutterProject = (dir) => /^\s+sdk:\s*flutter\s*$/m.test(readFileSync(join(dir, 'pubspec.yaml'), 'utf8'))
+  const isFlutterProject = (dir) => isFlutterPubspec(readFileSync(join(dir, 'pubspec.yaml'), 'utf8'))
 
   // Dart-Code flutter.packages.get.all and flutter.clean.all.
   async function allProjects(task) {

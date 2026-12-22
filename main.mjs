@@ -1,6 +1,9 @@
+import { exec } from 'node:child_process'
 import { dirname } from 'node:path'
+import { promisify } from 'node:util'
 import { formatDart } from './src/format.mjs'
-import { dartCommand } from './src/sdk.mjs'
+import { localizationProject } from './src/l10n.mjs'
+import { dartCommand, flutterCommand } from './src/sdk.mjs'
 import { createSession, sdkMode } from './src/session.mjs'
 
 // Actions that open a new terminal with one SDK command. `tool` picks `flutter` or `dart` (both FVM-aware).
@@ -123,7 +126,25 @@ export default async function activate(orca) {
 
   // Runs on an explicit save from an editor tab (not autosave), before the file is written.
   const reloadTimers = new Map() // one per workspace, so a save in one does not cancel another's reload
+  const l10nTimers = new Map() // one per project, so saving several .arb files generates once
+  async function generateLocalizationsOnSave(path) {
+    if ((await orca.settings.get('generateLocalizationsOnSave')) !== true) return
+    const dir = localizationProject(path)
+    if (!dir) return
+    clearTimeout(l10nTimers.get(dir))
+    // Wait for the write to land.
+    l10nTimers.set(dir, setTimeout(async () => {
+      try {
+        await promisify(exec)(`${flutterCommand(dir, await sdkMode(orca))} gen-l10n`, { cwd: dir, timeout: 120_000, windowsHide: true })
+      } catch (error) {
+        const body = String(error?.stderr || error?.message || error).trim().slice(0, 200)
+        await orca.host.call('notifications.show', { title: 'Flutter: gen-l10n failed', body }).catch((e) => orca.log(String(e?.message ?? e)))
+      }
+    }, 700))
+  }
+
   orca.hooks.on('editor.save.before', async (event, next) => {
+    if (event.path.endsWith('.arb')) return void (await generateLocalizationsOnSave(event.path))
     if (!event.path.endsWith('.dart')) return
     const reload = session.reloadForSave(event)
     let result

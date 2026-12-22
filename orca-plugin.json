@@ -362,6 +362,13 @@
         "default": false
       },
       {
+        "key": "generateLocalizationsOnSave",
+        "title": "Generate localizations on save",
+        "description": "Runs flutter gen-l10n after an explicit save of an .arb file in a Flutter project.",
+        "type": "boolean",
+        "default": false
+      },
+      {
         "key": "notifyOnFailure",
         "title": "Notify on failure",
         "description": "Shows a desktop notification when a build, hot reload or hot restart fails in the Flutter run terminal.",
