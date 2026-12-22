@@ -49,6 +49,15 @@
         "on": "workspace.changed"
       }
     ],
+    "customEditors": [
+      {
+        "id": "dart-ide",
+        "title": "Dart IDE",
+        "extensions": [".dart"],
+        "entry": "editor/editor.ts",
+        "priority": "default"
+      }
+    ],
     "panels": [
       {
         "id": "flutter",
@@ -360,6 +369,13 @@
         "description": "Runs dart format on a Dart file before an explicit save.",
         "type": "boolean",
         "default": false
+      },
+      {
+        "key": "flutterSdkPath",
+        "title": "Flutter SDK path",
+        "description": "Folder of the SDK holding bin/flutter. Empty uses flutter from PATH. FVM projects use their pinned SDK. No spaces allowed.",
+        "type": "string",
+        "default": ""
       },
       {
         "key": "generateLocalizationsOnSave",
