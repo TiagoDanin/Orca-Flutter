@@ -4,7 +4,7 @@ import { promisify } from 'node:util'
 import { formatDart } from './src/format.mjs'
 import { localizationProject } from './src/l10n.mjs'
 import { dartCommand, flutterCommand } from './src/sdk.mjs'
-import { createSession, sdkMode } from './src/session.mjs'
+import { createSession, sdkMode, sdkPath } from './src/session.mjs'
 
 // Actions that open a new terminal with one SDK command. `tool` picks `flutter` or `dart` (both FVM-aware).
 // `enter: false` types the command and leaves the rest (a name, a package) to the user.
@@ -104,6 +104,28 @@ export default async function activate(orca) {
   orca.panels.handle('flutter.devices', async () => ({ devices: await session.devices(), ...session.snapshot() }))
   orca.panels.handle('flutter.launchConfigurations', () => session.launchConfigurations())
   orca.panels.handle('flutter.selectConfiguration', async ({ name }) => ({ message: await session.selectConfiguration(name) }))
+  orca.panels.handle('flutter.saveConfiguration', async ({ original, form }) => ({ message: await session.editConfiguration(original, form) }))
+  orca.panels.handle('flutter.apps', () => session.apps())
+  orca.panels.handle('flutter.selectApp', async ({ app }) => ({ message: await session.selectApp(app) }))
+  orca.panels.handle('flutter.buildTargets', () => session.buildTargets())
+  orca.panels.handle('flutter.build', async ({ target, mode }) => ({ message: await session.build(target, mode) }))
+  orca.panels.handle('flutter.testState', () => session.testState())
+  orca.panels.handle('flutter.runTests', async (options) => ({ message: await session.runTests(options) }))
+  orca.panels.handle('flutter.cancelTests', async () => ({ message: await session.cancelTests() }))
+  orca.panels.handle('flutter.openTest', async ({ key }) => ({ message: await session.openTest(key) }))
+  orca.panels.handle('flutter.widgets', () => session.widgets())
+  orca.panels.handle('flutter.openWidget', async ({ key }) => ({ message: await session.openWidget(key) }))
+  orca.panels.handle('flutter.dependencies', () => session.tools.dependencies())
+  orca.panels.handle('flutter.upgradeDependency', async ({ name, major }) => ({ message: await session.tools.upgradeDependency(name, major === true) }))
+  orca.panels.handle('flutter.removeDependency', async ({ name }) => ({ message: await session.tools.removeDependency(name) }))
+  orca.panels.handle('flutter.fvm', ({ releases } = {}) => session.tools.fvm(releases === true))
+  orca.panels.handle('flutter.fvmAction', async ({ action, version }) => ({ message: await session.tools.fvmAction(action, version) }))
+  orca.panels.handle('flutter.createEmulator', async ({ name }) => ({ message: await session.tools.createEmulator(name) }))
+  orca.panels.handle('flutter.logState', () => session.tools.logState())
+  orca.panels.handle('flutter.startLog', async ({ errors }) => ({ message: await session.tools.startLog(errors === true) }))
+  orca.panels.handle('flutter.stopLog', async () => ({ message: session.tools.stopLog() }))
+  // Requests of the Dart IDE editor.
+  for (const [name, handler] of Object.entries(session.editorHandlers)) orca.panels.handle(name, handler)
   orca.panels.handle('flutter.selectDevice', async ({ id }) => ({ message: await session.selectDevice(id) }))
   orca.panels.handle('flutter.emulators', async () => ({ emulators: await session.emulators() }))
   orca.panels.handle('flutter.launchEmulator', async ({ id }) => ({ message: await session.launchEmulator(id) }))
@@ -135,7 +157,7 @@ export default async function activate(orca) {
     // Wait for the write to land.
     l10nTimers.set(dir, setTimeout(async () => {
       try {
-        await promisify(exec)(`${flutterCommand(dir, await sdkMode(orca))} gen-l10n`, { cwd: dir, timeout: 120_000, windowsHide: true })
+        await promisify(exec)(`${flutterCommand(dir, await sdkMode(orca), await sdkPath(orca))} gen-l10n`, { cwd: dir, timeout: 120_000, windowsHide: true })
       } catch (error) {
         const body = String(error?.stderr || error?.message || error).trim().slice(0, 200)
         await orca.host.call('notifications.show', { title: 'Flutter: gen-l10n failed', body }).catch((e) => orca.log(String(e?.message ?? e)))
@@ -144,13 +166,17 @@ export default async function activate(orca) {
   }
 
   orca.hooks.on('editor.save.before', async (event, next) => {
-    if (event.path.endsWith('.arb')) return void (await generateLocalizationsOnSave(event.path))
+    if (event.path.endsWith('.arb')) {
+      const arb = await session.absolutePath(event)
+      return void (arb && (await generateLocalizationsOnSave(arb)))
+    }
     if (!event.path.endsWith('.dart')) return
     const reload = session.reloadForSave(event)
     let result
-    if ((await orca.settings.get('formatOnSave')) === true) {
-      const dir = dirname(event.path)
-      const formatted = await formatDart(dartCommand(dir, await sdkMode(orca)), event.text, dir)
+    const file = (await orca.settings.get('formatOnSave')) === true ? await session.absolutePath(event) : null
+    if (file) {
+      const dir = dirname(file)
+      const formatted = await formatDart(dartCommand(dir, await sdkMode(orca), await sdkPath(orca)), event.text, dir)
       if (formatted !== null && formatted !== event.text) result = next({ ...event, text: formatted })
     }
     if (reload && (await orca.settings.get('hotReloadOnSave')) !== false) {

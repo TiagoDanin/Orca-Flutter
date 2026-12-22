@@ -18,7 +18,7 @@ function fixture() {
     'terminal.read': () => ({ lines: ['Flutter run key commands.'] })
   }
   host['notifications.show'] = () => ({})
-  const orca = { host: { call: async (method, params) => host[method](params) }, settings: { get: async () => 'path' }, log: () => {} }
+  const orca = { host: { call: async (method, params) => host[method](params) }, settings: { get: async () => 'path' }, storage: { get: async () => null, set: async () => {} }, log: () => {} }
   return { session: createSession(orca, () => {}), host, created }
 }
 
@@ -151,6 +151,23 @@ test('reload on save checks workspace, file root, debug mode and the original te
   assert.equal(session.reloadForSave(save), null)
   await reload()
   assert.equal(sent.length, 1)
+})
+
+test('a save path relative to the workspace reloads and resolves to the local file', async () => {
+  const { session } = fixture()
+  await session.startRun()
+  await session.tick()
+  assert.ok(session.reloadForSave({ workspaceId: 'A', path: 'lib/main.dart' }))
+  assert.equal(session.reloadForSave({ workspaceId: 'A', path: '../other/main.dart' }), null)
+  assert.equal(await session.absolutePath({ workspaceId: 'A', path: 'lib/main.dart' }), resolve('lib/main.dart'))
+})
+
+test('the Dart IDE runs without taking the focus and reads the run terminal', async () => {
+  const { session, host } = fixture()
+  host['terminal.focus'] = () => assert.fail('focused the terminal')
+  assert.deepEqual(await session.editorHandlers['editor.console'](), { state: 'idle', lines: [] })
+  await session.editorHandlers['editor.run']()
+  assert.deepEqual((await session.editorHandlers['editor.console']()).lines, ['Flutter run key commands.'])
 })
 
 test('an old terminal read cannot end the next run', async () => {

@@ -1,7 +1,7 @@
 import { exec, execFile, spawn } from 'node:child_process'
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
-import { basename, dirname, join, relative } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
 import {
   DEVTOOLS_PAGES,
@@ -20,11 +20,16 @@ import {
   waitForNewDevice
 } from './run.mjs'
 import { DEBUG_SESSION_ID, editorHandlers } from './editor.mjs'
-import { isFlutterPubspec } from './l10n.mjs'
+import { createTestRunner } from './testing.mjs'
 import { killStale, killTree, pageUrl, startTooling } from './dtd.mjs'
-import { cancelInspect, toggle as toggleVm, vmWsUrl } from './vm.mjs'
+import { cancelInspect, toggle as toggleVm, vmWsUrl, widgetTree } from './vm.mjs'
+import { createToolActions } from './tool-actions.mjs'
+import { createEditorService } from './editor-service.mjs'
 import { dartCommand, flutterCommand, SDK_MODES } from './sdk.mjs'
-import { launchConfigurations as parseLaunchConfigurations, runCommandText } from './launch.mjs'
+import { cdText, expandVariables, hasFlag, launchConfigurations as parseLaunchConfigurations, parseJsonc, pickFlags, runCommandText } from './launch.mjs'
+import { saveConfiguration, toForm } from './launch-edit.mjs'
+import { appTarget, flutterApps, isFlutterProject, projectFolders } from './project.mjs'
+import { availableTargets, buildArgs } from './build.mjs'
 
 const execAsync = promisify(exec)
 const execFileAsync = promisify(execFile)
@@ -99,6 +104,11 @@ export async function sdkMode(orca) {
   return SDK_MODES.includes(mode) ? mode : 'auto'
 }
 
+export async function sdkPath(orca) {
+  const value = await orca.settings.get('flutterSdkPath')
+  return typeof value === 'string' ? value.trim() : ''
+}
+
 // workspace.readContext answers null when no workspace is focused.
 export function workspaceIdOf(ctx) {
   if (!ctx?.workspaceId) throw new Error('Focus a workspace first')
@@ -112,7 +122,8 @@ async function focusedWorkspace(orca) {
   // shortcut: FVM is detected only on this machine; SSH and runtime workspaces use plain `flutter`. Revisit with remote support.
   const path = !ws?.hostId || ws.hostId === 'local' ? (ws?.path ?? null) : null
   const mode = await sdkMode(orca)
-  return { id: ctx.workspaceId, path, flutter: flutterCommand(path, mode), dart: dartCommand(path, mode) }
+  const sdk = await sdkPath(orca)
+  return { id: ctx.workspaceId, path, flutter: flutterCommand(path, mode, sdk), dart: dartCommand(path, mode, sdk) }
 }
 
 // With enter: false the command is typed but not run, so the user can finish it (e.g. the project name).
@@ -215,10 +226,40 @@ export function createSession(orca, onChange) {
   }
 
   async function configurations() {
-    return { configurations: launchList(await focusedWorkspace(orca)), selected: configuration }
+    const ws = await focusedWorkspace(orca)
+    const list = launchList(ws)
+    const raw = list.length ? (parseJsonc(readFileSync(join(ws.path, '.vscode', 'launch.json'), 'utf8')).configurations ?? []) : []
+    const form = (name) => toForm(raw.find((e) => e?.name === name && /^(dart|flutter)$/i.test(e.type)))
+    return { configurations: list.map((c) => ({ ...c, form: form(c.name) })), selected: configuration, local: Boolean(ws.path) }
+  }
+
+  // Writes the panel's form to launch.json and selects it. `original` is the edited entry's name, null for a new one.
+  async function editConfiguration(original, form) {
+    const ws = await focusedWorkspace(orca)
+    if (!ws.path) throw new Error('This needs a local workspace')
+    const folder = join(ws.path, '.vscode')
+    const file = join(folder, 'launch.json')
+    // A repository could link these elsewhere, and the write would follow.
+    for (const path of [folder, file]) {
+      if (lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error(`${path} is a symbolic link; edit it yourself`)
+    }
+    const text = existsSync(file) ? readFileSync(file, 'utf8') : null
+    const next = saveConfiguration(text, typeof original === 'string' ? original : null, form)
+    mkdirSync(folder, { recursive: true })
+    writeFileSync(file, next)
+    configuration = String(form.name).trim()
+    await orca.storage.set('configuration', configuration)
+    onChange()
+    return `Saved ${configuration} to .vscode/launch.json`
   }
 
   async function selectConfiguration(name) {
+    if (name === null) {
+      configuration = null
+      await orca.storage.set('configuration', '')
+      onChange()
+      return 'No configuration'
+    }
     const found = launchList(await focusedWorkspace(orca)).find((c) => c.name === name)
     if (!found) throw new Error(`Launch configuration not found: ${name}`)
     configuration = found.name
@@ -277,12 +318,13 @@ export function createSession(orca, onChange) {
   }
 
   const launching = new Set() // workspace ids
-  async function startRun(kindId = 'run', target) {
+  // `show: false` leaves the focus where it is, for the Dart IDE editor, which draws the output itself.
+  async function startRun(kindId = 'run', target, { show = true } = {}) {
     const ws = target ?? (await focusedWorkspace(orca))
     if (launching.has(ws.id)) throw new Error('A Flutter launch is already in progress.')
     launching.add(ws.id)
     try {
-      return await launch(kindId, ws)
+      return await launch(kindId, ws, show)
     } finally {
       launching.delete(ws.id)
     }
@@ -304,11 +346,12 @@ export function createSession(orca, onChange) {
     }
   }
 
-  async function launch(kindId, ws) {
+  async function launch(kindId, ws, show) {
     const kind = RUN_KINDS[kindId]
     focus(ws.id)
     const current = runs.get(ws.id)
     if (current) {
+      if (!show) return 'Already running'
       try {
         await orca.host.call('terminal.focus', { terminalId: current.terminalId })
         return 'Already running: showing its terminal'
@@ -317,14 +360,72 @@ export function createSession(orca, onChange) {
         setRun(ws.id, null)
       }
     }
-    const chosen = configuration ? launchList(ws).find((c) => c.name === configuration) : null
-    if (configuration && !chosen) orca.log(`Launch configuration not found: ${configuration}`)
-    const text = runCommandText(`${ws.flutter} ${kind.args}`, chosen?.args ?? [], chosen?.preCommand ?? null, device?.id)
+    const app = await launchTarget(ws)
+    const { chosen } = app
+    // `flutter attach` has no --flavor.
+    let args = kindId === 'attach' ? pickFlags(app.args, ['--flavor'], { drop: true }) : app.args
+    if (app.program && !hasFlag(args, '-t', '--target')) args = [...args, '-t', app.program]
+    const deviceId = chosen?.deviceId ?? device?.id
+    if (chosen?.deviceId && !validDeviceId(chosen.deviceId)) throw new Error(`Invalid deviceId in launch.json: ${chosen.deviceId}`)
+    const text = runCommandText(`${app.flutter} ${kind.args}`, args, chosen?.preCommand ?? null, deviceId, { env: app.env, dir: app.relative })
     const { terminalId } = await orca.host.call('terminal.create', { workspaceId: ws.id, title: kind.title, command: text })
     lastKinds.set(ws.id, kindId)
     // Record ownership before focus: a focus failure must not orphan a running command.
-    setRun(ws.id, { terminalId, workspaceId: ws.id, state: 'starting', links: {}, title: kind.title.replace('Flutter: ', ''), device: device?.name ?? null, mode: kind.mode, root: ws.path })
-    await orca.host.call('terminal.focus', { terminalId })
+    const shownDevice = chosen?.deviceId ?? device?.name ?? null
+    setRun(ws.id, { terminalId, workspaceId: ws.id, state: 'starting', links: {}, title: kind.title.replace('Flutter: ', ''), device: shownDevice, deviceId, mode: kind.mode, root: app.dir, workspace: ws.path })
+    if (show) await orca.host.call('terminal.focus', { terminalId })
+    return text
+  }
+
+  // The selected configuration applied to the workspace: the app folder, its `flutter`, arguments and variables.
+  async function launchTarget(ws) {
+    const chosen = configuration ? launchList(ws).find((c) => c.name === configuration) : null
+    if (configuration && !chosen) orca.log(`Launch configuration not found: ${configuration}`)
+    const expand = (value) => (ws.path ? expandVariables(value, ws.path) : value)
+    const args = (chosen?.args ?? []).map(expand)
+    const env = Object.fromEntries(Object.entries(chosen?.env ?? {}).map(([k, v]) => [k, expand(v)]))
+    if (!ws.path) return { chosen, args, env, dir: ws.path, relative: '', program: chosen?.program ?? null, flutter: ws.flutter }
+    const { dir, program } = appTarget(ws.path, chosen, (await pickedApps())[ws.id])
+    const below = relative(ws.path, dir).replaceAll('\\', '/')
+    const flutter = below ? flutterCommand(dir, await sdkMode(orca), await sdkPath(orca)) : ws.flutter
+    return { chosen, args, env, dir, relative: below, program, flutter }
+  }
+
+  const pickedApps = async () => (await orca.storage.get('apps')) ?? {}
+
+  async function apps() {
+    const ws = await focusedWorkspace(orca)
+    if (!ws.path) return { apps: [], selected: null }
+    const list = flutterApps(ws.path)
+    const picked = (await pickedApps())[ws.id]
+    return { apps: list, selected: list.includes(picked) ? picked : (list[0] ?? null) }
+  }
+
+  async function selectApp(app) {
+    const ws = await focusedWorkspace(orca)
+    if (!ws.path || !flutterApps(ws.path).includes(app)) throw new Error(`Flutter app not found: ${app}`)
+    await orca.storage.set('apps', { ...(await pickedApps()), [ws.id]: app })
+    return `App: ${app}`
+  }
+
+  // The folder of the app picked in the panel (the workspace itself outside a monorepo).
+  async function appDir(ws) {
+    return ws.path ? appTarget(ws.path, null, (await pickedApps())[ws.id]).dir : null
+  }
+
+  async function buildTargets() {
+    const dir = await appDir(await focusedWorkspace(orca))
+    if (!dir) return { targets: [] }
+    const folders = readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name)
+    return { targets: availableTargets(folders).map(({ id, title }) => ({ id, title })) }
+  }
+
+  async function build(target, mode) {
+    const ws = await focusedWorkspace(orca)
+    const app = await launchTarget(ws)
+    const [command, ...args] = buildArgs(target, mode, app.args, app.program)
+    const text = runCommandText(`${app.flutter} ${command}`, args, app.chosen?.preCommand ?? null, null, { env: app.env, dir: app.relative })
+    await openTerminal(orca, ws.id, `Flutter: Build ${target}`, text)
     return text
   }
 
@@ -347,13 +448,29 @@ export function createSession(orca, onChange) {
   // Bind the delayed save to the original debug terminal, not whichever run exists 700 ms later.
   function reloadForSave({ workspaceId, path }) {
     const run = runs.get(workspaceId)
-    // Remote workspaces have no local root; the workspace id is all there is to check.
-    if (!run || run.mode !== 'debug' || (run.root && !isInside(run.root, path))) return null
+    // Orca gives the path relative to the workspace. Remote workspaces have no local folder to check against.
+    if (!run || run.mode !== 'debug' || (run.workspace && !isInside(run.workspace, resolve(run.workspace, path)))) return null
     return async () => {
       const latest = runs.get(workspaceId)
       // Flutter queues the key while it reloads, so only a build that is still starting is skipped.
       if (latest?.terminalId === run.terminalId && latest.state !== 'starting') await send(latest, 'r', 'reloading')
     }
+  }
+
+  // The run terminal of the focused workspace, for the Dart IDE console. Kept well under Orca's reply limit.
+  async function consoleOutput() {
+    const run = await focusedRun()
+    if (!run) return { state: 'idle', lines: [] }
+    const { lines } = await orca.host.call('terminal.read', { terminalId: run.terminalId, maxLines: 150 })
+    return { state: run.state, lines: lines.map((line) => line.slice(0, 300)) }
+  }
+
+  // The local file behind the path of a save event, or null in a remote workspace.
+  async function absolutePath({ workspaceId, path }) {
+    if (isAbsolute(path)) return path
+    const { workspaces } = await orca.host.call('workspace.list', {})
+    const ws = workspaces.find((w) => w.id === workspaceId)
+    return ws?.path && (!ws.hostId || ws.hostId === 'local') ? join(ws.path, path) : null
   }
 
   // `dart analyze` exits non-zero when it finds problems, but the report is still on stdout.
@@ -389,11 +506,13 @@ export function createSession(orca, onChange) {
   // Platforms the project lacks ("Enable web for this project") and DevTools extensions shipped by its packages.
   async function project(platformTypes = []) {
     const ws = await focusedWorkspace(orca)
-    if (!ws.path || !existsSync(join(ws.path, 'pubspec.yaml'))) return { platforms: [], extensions: [] }
-    const present = readdirSync(ws.path, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name)
+    const app = await appDir(ws)
+    if (!app || !existsSync(join(app, 'pubspec.yaml'))) return { platforms: [], extensions: [] }
+    const present = readdirSync(app, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name)
     const extensions = []
     try {
-      const dir = join(ws.path, '.dart_tool')
+      // A pub workspace keeps one package_config.json at the root.
+      const dir = [app, ws.path].map((p) => join(p, '.dart_tool')).find((p) => existsSync(join(p, 'package_config.json'))) ?? ''
       for (const root of packageRoots(readFileSync(join(dir, 'package_config.json'), 'utf8'), dir)) {
         try {
           const name = parseExtensionName(readFileSync(join(root, 'extension', 'devtools', 'config.yaml'), 'utf8'))
@@ -421,7 +540,10 @@ export function createSession(orca, onChange) {
     } catch {
       // keep going: create will say if the platform is unavailable
     }
-    return runCommand({ tool: 'flutter', title: `Flutter: Enable ${platform}`, args: `create --platforms ${platform} --empty .` })
+    const below = ws.path ? relative(ws.path, await appDir(ws)).replaceAll('\\', '/') : ''
+    const text = `${below ? `${cdText(below)} && ` : ''}${ws.flutter} create --platforms ${platform} --empty .`
+    await openTerminal(orca, ws.id, `Flutter: Enable ${platform}`, text)
+    return text
   }
 
   // The Editor service DevTools pages (editor sidebar, property editor) call, as in Dart-Code tooling_daemon.ts.
@@ -435,7 +557,7 @@ export function createSession(orca, onChange) {
             // DTD only accepts the websocket form (http://... gives "Connection failed").
             vmServiceUri: run.links.vmService ? (vmWsUrl(run.links.vmService) ?? undefined) : undefined,
             flutterMode: run.mode,
-            flutterDeviceId: device?.id,
+            flutterDeviceId: run.deviceId,
             debuggerType: 'Flutter',
             projectRootPath: run.root
           }
@@ -651,23 +773,6 @@ export function createSession(orca, onChange) {
     return `Copied ${value}`
   }
 
-  // Folders with a pubspec.yaml under the workspace, up to 3 levels deep (Dart-Code projectSearchDepth is 5).
-  function projectFolders(root, depth = 3) {
-    const skip = new Set(['node_modules', 'build', 'ios', 'android', 'macos', 'linux', 'windows', 'web'])
-    const found = []
-    const walk = (dir, level) => {
-      if (existsSync(join(dir, 'pubspec.yaml'))) found.push(dir)
-      if (level >= depth) return
-      for (const entry of readdirSync(dir, { withFileTypes: true })) {
-        if (entry.isDirectory() && !entry.name.startsWith('.') && !skip.has(entry.name)) walk(join(dir, entry.name), level + 1)
-      }
-    }
-    walk(root, 0)
-    return found
-  }
-
-  const isFlutterProject = (dir) => isFlutterPubspec(readFileSync(join(dir, 'pubspec.yaml'), 'utf8'))
-
   // Dart-Code flutter.packages.get.all and flutter.clean.all.
   async function allProjects(task) {
     const ws = await focusedWorkspace(orca)
@@ -718,7 +823,82 @@ export function createSession(orca, onChange) {
     return 'Opened android in Android Studio'
   }
 
+  // Tests run in the worker so the panel can show the tree; one run per workspace.
+  const testRunner = createTestRunner({
+    onUpdate: (workspaceId, state) => {
+      if (workspaceId === focusedId) orca.panels.post('flutter.tests', state)
+    }
+  })
+
+  async function testState() {
+    const ws = await focusedWorkspace(orca)
+    focus(ws.id)
+    return testRunner.state(ws.id, await appDir(ws))
+  }
+
+  async function runTests({ onlyFailed = false, coverage = false, key = null } = {}) {
+    const ws = await focusedWorkspace(orca)
+    if (!ws.path) throw new Error('This needs a local workspace')
+    focus(ws.id)
+    const dir = await appDir(ws)
+    const flutter = dir === ws.path ? ws.flutter : flutterCommand(dir, await sdkMode(orca), await sdkPath(orca))
+    return testRunner.run(ws.id, { flutter, dir, onlyFailed: onlyFailed === true, coverage: coverage === true, key: typeof key === 'string' ? key : null })
+  }
+
+  async function openTest(key) {
+    const ws = await focusedWorkspace(orca)
+    const file = typeof key === 'string' ? testRunner.fileOf(ws.id, key, await appDir(ws)) : null
+    if (!file) throw new Error('That test is no longer listed')
+    return openFile(file)
+  }
+
+  async function cancelTests() {
+    const ws = await focusedWorkspace(orca)
+    testRunner.cancel(ws.id)
+    return 'Tests cancelled'
+  }
+
+  // The focused workspace, its app folder and the `flutter` that folder uses.
+  async function context() {
+    const ws = await focusedWorkspace(orca)
+    const dir = await appDir(ws)
+    const flutter = !dir || dir === ws.path ? ws.flutter : flutterCommand(dir, await sdkMode(orca), await sdkPath(orca))
+    return { ws, dir, flutter, below: dir ? relative(ws.path, dir).replaceAll('\\', '/') : '' }
+  }
+
+  const tools = createToolActions({
+    orca,
+    context,
+    runIn: (dir, command, { timeout = 90_000 } = {}) => {
+      if (!dir) throw new Error('This needs a local workspace')
+      return execAsync(command, { cwd: dir, timeout, maxBuffer: 16 * 1024 * 1024, windowsHide: true })
+    },
+    openTerminal: (workspaceId, title, text) => openTerminal(orca, workspaceId, title, text),
+    devices,
+    selectedDevice: () => device
+  })
+
+  const editor = createEditorService({ orca, context, focusedRun })
+
+  let widgetLocations = new Map()
+  async function widgets() {
+    const run = await focusedRun()
+    if (!run?.links.vmService) throw new Error('Run the app in debug mode first')
+    const { items, locations } = await widgetTree(run.links.vmService, run.root ?? '')
+    widgetLocations = locations
+    return { items }
+  }
+
+  async function openWidget(key) {
+    const at = widgetLocations.get(key)
+    if (!at?.file.startsWith('file:')) throw new Error('That widget has no source in this workspace')
+    return openFile(fileURLToPath(at.file))
+  }
+
   function dispose() {
+    tools.dispose()
+    void editor.dispose()
+    testRunner.dispose()
     if (preview) killTree(preview.child.pid)
     tooling?.then((t) => t.stop()).catch(() => {})
   }
@@ -762,6 +942,24 @@ export function createSession(orca, onChange) {
     devices,
     launchConfigurations: configurations,
     selectConfiguration,
+    editConfiguration,
+    apps,
+    selectApp,
+    buildTargets,
+    build,
+    testState,
+    runTests,
+    cancelTests,
+    openTest,
+    tools,
+    editorHandlers: {
+      ...editor.handlers,
+      'editor.run': async () => ({ message: await startRun('run', undefined, { show: false }) }),
+      'editor.console': consoleOutput
+    },
+    absolutePath,
+    widgets,
+    openWidget,
     selectDevice,
     nextDevice,
     emulators,
