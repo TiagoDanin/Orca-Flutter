@@ -3,6 +3,7 @@
 // three buttons of the original header (new project, DevTools, doctor) live in the sections instead.
 import {
   atom,
+  Button,
   Collapsible,
   Grid,
   Heading,
@@ -16,6 +17,11 @@ import {
   read,
   set
 } from 'orca'
+import { fail, guarded, result } from './panel-common'
+import { Configurations, configuration, refreshConfigurations } from './panel-configuration'
+import { Build, refreshBuildTargets } from './panel-build'
+import { Tests, applyTests, refreshTests } from './panel-tests'
+import { Dependencies, DeviceLog, Emulators, FlutterVersions, Widgets, applyLog } from './panel-tools'
 
 type Device = { id: string; name: string; platform: string; platformType?: string | null; emulatorId?: string | null }
 type Emulator = { id: string; name: string; platform: string; platformType?: string | null }
@@ -25,7 +31,6 @@ type Snapshot = {
   state: string
   session: { title: string; device: string | null } | null
 }
-type LaunchConfiguration = { name: string; args: string[]; preLaunchTask: string | null; preCommand: string | null }
 type Project = { platforms: string[]; extensions: string[] }
 type Problem = { severity: string; file: string; line: number; message: string; display: string }
 
@@ -45,33 +50,19 @@ const DEVTOOLS_PAGES: { id: string; title: string; icon: string; needsSession?: 
 
 const DEVICE_ICONS: Record<string, string> = { android: 'rocket', ios: 'rocket', web: 'globe' }
 
+// Everyone with commits in the repository; src/manifest.test.mjs keeps it in step with git.
+const CONTRIBUTORS = ['Tiago Danin', 'Sergio Malkin', 'Josue Erazo']
 const devices = atom<Device[]>([])
 const emulators = atom<Emulator[]>([])
 const selected = atom<string | null>(null)
 const session = atom<Snapshot['session']>(null)
 const project = atom<Project>({ platforms: [], extensions: [] })
 const problems = atom<Problem[] | null>(null)
-const configs = atom<LaunchConfiguration[]>([])
-const configuration = atom<string | null>(null)
-const result = atom<{ tone: 'success' | 'danger'; text: string } | null>(null)
-
-function fail(error: unknown): void {
-  set(result, { tone: 'danger', text: error instanceof Error ? error.message : String(error) })
-}
 
 function apply(snapshot: Snapshot): void {
   set(selected, snapshot.device?.id ?? null)
   set(configuration, snapshot.configuration ?? null)
   set(session, snapshot.session ?? null)
-}
-
-async function guarded(work: () => Promise<string | void>): Promise<void> {
-  try {
-    const message = await work()
-    set(result, message ? { tone: 'success', text: message } : null)
-  } catch (error) {
-    fail(error)
-  }
 }
 
 // 120 s is the longest a request may wait: Pub Get for All Projects and starting DevTools take longer than the 30 s default.
@@ -108,24 +99,6 @@ async function refreshEmulators(): Promise<void> {
   }
 }
 
-// The Dart and Flutter entries of .vscode/launch.json, as the Dart-Code extension lists them.
-async function refreshConfigurations(): Promise<void> {
-  try {
-    const found = await plugin.request('flutter.launchConfigurations', {}, { timeoutMs: 30000 })
-    set(configs, found.configurations)
-    set(configuration, found.selected ?? null)
-  } catch (error) {
-    fail(error)
-  }
-}
-
-const pickConfiguration = (name: string) =>
-  guarded(async () => {
-    const message = (await plugin.request('flutter.selectConfiguration', { name }, { timeoutMs: 30000 })).message
-    void refreshConfigurations()
-    return message
-  })
-
 const pick = (id: string) =>
   guarded(async () => (await plugin.request('flutter.selectDevice', { id }, { timeoutMs: 60000 })).message)
 
@@ -160,6 +133,8 @@ const openProblem = (file: string) =>
 export function setup(ctx: { subscriptions: unknown[] }): void {
   ctx.subscriptions.push(plugin.on('flutter.state', apply))
   ctx.subscriptions.push(plugin.on('flutter.workspace', refreshAll))
+  ctx.subscriptions.push(plugin.on('flutter.tests', applyTests))
+  ctx.subscriptions.push(plugin.on('flutter.log', applyLog))
   refreshAll()
 }
 
@@ -167,52 +142,41 @@ function refreshAll(): void {
   void refreshConfigurations()
   void refreshDevices()
   void refreshEmulators()
+  void refreshBuildTargets()
+  void refreshTests()
 }
 
-// Nothing to show without a launch.json, and most projects do not have one.
-function LaunchConfigurations() {
-  const list = read(configs)
-  const chosen = read(configuration)
-  if (list.length === 0) return null
-  return (
-    <Stack gap="xs">
-      <Heading>Configuration</Heading>
-      <List label="Launch configurations">
-        {list.map((c) => (
-          <ListItem
-            key={c.name}
-            icon="play"
-            title={c.name}
-            description={[c.preCommand ? `runs: ${c.preCommand}` : '', c.args.join(' ')].filter(Boolean).join(' · ') || undefined}
-            current={c.name === chosen}
-            onPress={() => void pickConfiguration(c.name)}
-          />
-        ))}
-      </List>
-    </Stack>
-  )
+// Another app of the monorepo has other platforms.
+function appChanged(): void {
+  void refreshProject()
+  void refreshBuildTargets()
 }
 
-function DebugSessions() {
+// The main action of the page: start a run, or control the one in progress.
+function RunControls() {
   const current = read(session)
+  if (current) {
+    return (
+      <Stack gap="xs">
+        <List label="Debug sessions">
+          <ListItem icon="bug" title={current.title} description={current.device ?? undefined} current />
+        </List>
+        <Row gap="xs" wrap>
+          <Button icon="zap" onPress={() => void act('hotReload')}>Reload</Button>
+          <Button variant="outline" icon="refresh" onPress={() => void act('hotRestart')}>Restart</Button>
+          <Button variant="outline" tone="danger" icon="stop" onPress={() => void act('stop')}>Stop</Button>
+          <Button variant="ghost" onPress={() => void act('rerun')}>Rerun</Button>
+        </Row>
+      </Stack>
+    )
+  }
   return (
-    <Stack gap="xs">
-      <Heading>Debug Sessions</Heading>
-      {current ? (
-        <>
-          <List label="Debug sessions">
-            <ListItem icon="bug" title={current.title} description={current.device ?? undefined} current />
-          </List>
-          <Row gap="xs">
-            <IconButton icon="zap" label="Hot Reload" onPress={() => void act('hotReload')} />
-            <IconButton icon="refresh" label="Hot Restart" onPress={() => void act('hotRestart')} />
-            <IconButton icon="stop" label="Stop" onPress={() => void act('stop')} />
-          </Row>
-        </>
-      ) : (
-        <Text muted>No debug sessions</Text>
-      )}
-    </Stack>
+    <Row gap="xs" wrap>
+      <Button icon="play" onPress={() => void act('run')}>Run</Button>
+      <Button variant="outline" onPress={() => void act('runProfile')}>Profile</Button>
+      <Button variant="outline" onPress={() => void act('runRelease')}>Release</Button>
+      <Button variant="ghost" onPress={() => void act('attach')}>Attach</Button>
+    </Row>
   )
 }
 
@@ -254,6 +218,9 @@ function Devices() {
           </List>
         </>
       ) : null}
+      <Collapsible title="New emulator">
+        <Emulators />
+      </Collapsible>
     </Stack>
   )
 }
@@ -298,22 +265,10 @@ function DevTools() {
 
 type Tool = { id: string; title: string; icon: string }
 
-// What the Dart-Code extension spreads over the debug toolbar, the palette and the Problems, Testing and
-// Dependencies views. Orca has none of those, so they are grouped here, collapsed, under one heading.
-const TOOL_GROUPS: { title: string; tools: Tool[] }[] = [
-  {
-    title: 'Run',
-    tools: [
-      { id: 'run', title: 'Run', icon: 'play' },
-      { id: 'runProfile', title: 'Profile', icon: 'gauge' },
-      { id: 'runRelease', title: 'Release', icon: 'rocket' },
-      { id: 'attach', title: 'Attach', icon: 'link' },
-      { id: 'rerun', title: 'Rerun', icon: 'refresh' }
-    ]
-  },
-  {
-    title: 'Debug',
-    tools: [
+// What the Dart-Code extension spreads over the debug toolbar, the palette and the Problems and Dependencies
+// views. Orca has none of those, so each group sits in its section of the page.
+const TOOL_GROUPS: Record<'debug' | 'project' | 'sdk', Tool[]> = {
+  debug: [
       { id: 'inspectWidget', title: 'Inspect Widget', icon: 'search' },
       { id: 'cancelInspectWidget', title: 'Cancel Inspect', icon: 'close' },
       { id: 'debugPaint', title: 'Debug Paint', icon: 'edit' },
@@ -327,11 +282,8 @@ const TOOL_GROUPS: { title: string; tools: Tool[] }[] = [
       { id: 'screenshot', title: 'Screenshot', icon: 'download' },
       { id: 'dumpWidgets', title: 'Widget Tree', icon: 'file-text' },
       { id: 'dumpRenderTree', title: 'Render Tree', icon: 'file-text' }
-    ]
-  },
-  {
-    title: 'Project',
-    tools: [
+  ],
+  project: [
       { id: 'pubGet', title: 'Pub Get', icon: 'download' },
       { id: 'pubGetAll', title: 'Pub Get (all)', icon: 'download' },
       { id: 'pubUpgrade', title: 'Pub Upgrade', icon: 'upload' },
@@ -343,18 +295,8 @@ const TOOL_GROUPS: { title: string; tools: Tool[] }[] = [
       { id: 'clean', title: 'Clean', icon: 'delete' },
       { id: 'cleanAll', title: 'Clean (all)', icon: 'delete' },
       { id: 'dartdoc', title: 'Dart Doc', icon: 'book' }
-    ]
-  },
-  {
-    title: 'Tests',
-    tools: [
-      { id: 'test', title: 'Run Tests', icon: 'check' },
-      { id: 'testCoverage', title: 'Coverage', icon: 'gauge' }
-    ]
-  },
-  {
-    title: 'SDK',
-    tools: [
+  ],
+  sdk: [
       { id: 'createProject', title: 'Create Project', icon: 'add' },
       { id: 'doctor', title: 'Flutter Doctor', icon: 'check' },
       { id: 'upgrade', title: 'Flutter Upgrade', icon: 'download' },
@@ -363,9 +305,8 @@ const TOOL_GROUPS: { title: string; tools: Tool[] }[] = [
       { id: 'openInAndroidStudio', title: 'Open in Android Studio', icon: 'code' },
       { id: 'copyVmServiceUri', title: 'Copy VM URI', icon: 'copy' },
       { id: 'copyDtdUri', title: 'Copy DTD URI', icon: 'copy' }
-    ]
-  }
-]
+  ]
+}
 
 // Two columns, like the DevTools pages above.
 function ToolList({ tools }: { tools: Tool[] }) {
@@ -402,23 +343,50 @@ function Problems() {
   )
 }
 
-function FlutterTools() {
+// Everything that is not running the app, one collapsed section per task.
+function Sections() {
   return (
     <Stack gap="xs">
-      <Heading>Flutter Tools</Heading>
-      {TOOL_GROUPS.map((group) => (
-        <Collapsible key={group.title} title={group.title} defaultOpen={group.title === 'Run'}>
-          <ToolList tools={group.tools} />
-        </Collapsible>
-      ))}
-      <Collapsible title="Problems">
-        <Stack gap="xs">
+      <Collapsible title="Debug" description="DevTools, widget tree, device log, toggles">
+        <Stack gap="sm">
+          <DevTools />
+          <Collapsible title="Widget tree">
+            <Widgets />
+          </Collapsible>
+          <Collapsible title="Device log">
+            <DeviceLog />
+          </Collapsible>
+          <Collapsible title="Visual toggles and dumps">
+            <ToolList tools={TOOL_GROUPS.debug} />
+          </Collapsible>
+        </Stack>
+      </Collapsible>
+      <Collapsible title="Tests" description="Run, rerun failed, coverage">
+        <Tests />
+      </Collapsible>
+      <Collapsible title="Build" description="APK, App Bundle, IPA, web, desktop">
+        <Build />
+      </Collapsible>
+      <Collapsible title="Project" description="Packages, problems, code generation">
+        <Stack gap="sm">
           <List label="Problem tools">
             <ListItem icon="search" title="Analyze" onPress={() => void analyze()} />
             <ListItem icon="wrench" title="Dart Fix" onPress={() => void act('fixApply')} />
             <ListItem icon="code" title="Dart Format" onPress={() => void act('format')} />
           </List>
           <Problems />
+          <Collapsible title="Dependencies">
+            <Dependencies />
+          </Collapsible>
+          <ToolList tools={TOOL_GROUPS.project} />
+        </Stack>
+      </Collapsible>
+      <Collapsible title="Flutter SDK" description="Doctor, upgrade, FVM versions">
+        <Stack gap="sm">
+          <ToolList tools={TOOL_GROUPS.sdk} />
+          <Collapsible title="Flutter version (FVM)">
+            <FlutterVersions />
+          </Collapsible>
         </Stack>
       </Collapsible>
     </Stack>
@@ -431,14 +399,17 @@ export default function Panel() {
     <Stack gap="md">
       <Stack gap="xs">
         <Heading>Flutter for Orca</Heading>
-        <Text muted size="xs">(unofficial) by Tiago Danin</Text>
+        {/* Orca shows tooltips only on buttons, whose padding would indent the text, so the icon holds it. */}
+        <Row gap="xs" align="center">
+          <Text muted size="xs">(unofficial) by community</Text>
+          <IconButton icon="info" label="Contributors" tooltip={CONTRIBUTORS.join(', ')} variant="ghost" size="sm" />
+        </Row>
       </Stack>
       {last ? <Text tone={last.tone}>{last.text}</Text> : null}
-      <LaunchConfigurations />
-      <DebugSessions />
+      <Configurations onAppChange={appChanged} />
+      <RunControls />
       <Devices />
-      <DevTools />
-      <FlutterTools />
+      <Sections />
     </Stack>
   )
 }

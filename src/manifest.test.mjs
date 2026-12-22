@@ -1,11 +1,17 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import activate from '../main.mjs'
 
 const manifest = JSON.parse(readFileSync(new URL('../orca-plugin.json', import.meta.url), 'utf8'))
 
-const panelSources = () => readFileSync(new URL('./panel.tsx', import.meta.url), 'utf8')
+const panelSources = () =>
+  readdirSync(new URL('.', import.meta.url))
+    .filter((file) => /^panel.*\.tsx$/.test(file))
+    .sort((a, b) => (a === 'panel.tsx' ? -1 : b === 'panel.tsx' ? 1 : 0))
+    .map((file) => readFileSync(new URL(file, import.meta.url), 'utf8'))
+    .join('\n')
 
 // Loads the worker against a fake Orca and returns what it registered.
 async function load() {
@@ -85,6 +91,13 @@ test('every action id the panel triggers exists in the manifest', () => {
   ].map((m) => m[1])
   assert.ok(ids.length > 20)
   for (const id of ids) assert.ok(declared.has(id), id)
+})
+
+test('the panel credits every author in git', (t) => {
+  const log = spawnSync('git', ['log', '--no-merges', '--format=%an'], { encoding: 'utf8' })
+  if (log.status !== 0) return t.skip('not a git checkout')
+  const listed = /const CONTRIBUTORS = \[(.*)\]/.exec(panelSources())[1]
+  for (const name of new Set(log.stdout.split('\n').filter(Boolean))) assert.ok(listed.includes(`'${name}'`), name)
 })
 
 test('the panel DevTools pages match the ones in run.mjs', async () => {
