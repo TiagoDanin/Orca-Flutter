@@ -92,13 +92,17 @@ const describe = (c: LaunchConfiguration) =>
     .filter(Boolean)
     .join(' · ') || undefined
 
+export const isEditing = (): boolean => read(editing) !== null
+export const newConfiguration = (): void => set(editing, { original: null, form: EMPTY })
+
+// Nothing to show for a single app without a launch.json, as most projects are.
 export function Configurations({ onAppChange }: { onAppChange: () => void }) {
   const list = read(configs)
   const chosen = read(configuration)
   const projects = read(apps)
   const isLocal = read(local)
   if (read(editing)) return <Editor />
-  if (!isLocal) return null
+  if (!isLocal || (list.length === 0 && projects.apps.length < 2)) return null
   const current = list.find((c) => c.name === chosen)
   return (
     <Stack gap="xs">
@@ -116,7 +120,7 @@ export function Configurations({ onAppChange }: { onAppChange: () => void }) {
           {current ? (
             <IconButton icon="edit" label="Edit configuration" onPress={() => set(editing, { original: current.name, form: current.form })} />
           ) : null}
-          <IconButton icon="add" label="New configuration" onPress={() => set(editing, { original: null, form: EMPTY })} />
+          <IconButton icon="add" label="New configuration" onPress={newConfiguration} />
         </Row>
       </Row>
       {list.length === 0 ? (

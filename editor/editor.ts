@@ -75,6 +75,7 @@ const theme = EditorView.theme({
   '.cm-tooltip, .cm-panels': { background: 'var(--orca-background)', color: 'var(--orca-foreground)', border: '1px solid var(--orca-border)' },
   '.cm-tooltip-autocomplete ul li[aria-selected]': { background: 'var(--orca-accent, #3b82f6)', color: 'var(--orca-accent-foreground, #fff)' },
   '.cm-breakpoints': { width: '16px' },
+  '.cm-breakpoints, .cm-lineNumbers .cm-gutterElement': { cursor: 'pointer' },
   '.cm-paused': { background: 'color-mix(in srgb, var(--orca-accent, #3b82f6) 30%, transparent)' }
 })
 
@@ -349,8 +350,16 @@ async function start(): Promise<void> {
     return true
   }
 
-  const toggleBreakpoint = (line: number) =>
-    file ? void debugRequest('debug.breakpoint', { file, line }) : void say('Choose which file this is first')
+  // Set once a breakpoint or Debug asks for the debugger, so a run started later is attached to as well.
+  let wantsDebug = false
+  const toggleBreakpoint = async (line: number) => {
+    if (!file) return void say('Choose which file this is first')
+    await debugRequest('debug.breakpoint', { file, line })
+    if (!debug.breakpoints[file]?.includes(line)) return
+    wantsDebug = true
+    // Without a debug run this says so in the status line.
+    if (!debug.connected) await debugRequest('debug.attach')
+  }
 
   const breakpoints = gutter({
     class: 'cm-breakpoints',
@@ -414,6 +423,14 @@ async function start(): Promise<void> {
     })
   })
 
+  // The line numbers take the click too, not only the narrow dot column beside them.
+  view.dom.addEventListener('mousedown', (event: MouseEvent) => {
+    const number = (event.target as HTMLElement).closest('.cm-lineNumbers .cm-gutterElement')
+    if (!number) return
+    event.preventDefault()
+    void toggleBreakpoint(Number(number.textContent))
+  })
+
   const button = (label: string, title: string, run: () => unknown, props: Partial<HTMLButtonElement> = {}) =>
     element('button', { title, onclick: () => void run(), ...props }, label)
   const flutter = (id: string) => guard(async () => say((await request('flutter.do', { id })).message))
@@ -440,8 +457,8 @@ async function start(): Promise<void> {
     const paused = !!debug.paused
     debugBar.replaceChildren(
       debug.connected
-        ? button('Detach', 'Removes breakpoints from the app and resumes it', () => debugRequest('debug.detach'))
-        : button('Debug', 'Attaches the debugger to the debug run of this workspace', () => debugRequest('debug.attach')),
+        ? button('Detach', 'Removes breakpoints from the app and resumes it', () => ((wantsDebug = false), debugRequest('debug.detach')))
+        : button('Debug', 'Attaches the debugger to the debug run of this workspace', () => ((wantsDebug = true), debugRequest('debug.attach'))),
       ...(debug.connected
         ? [
             button('Continue', 'F8', () => resume(), { disabled: !paused }),
@@ -477,6 +494,7 @@ async function start(): Promise<void> {
       output.textContent = lines.length ? lines.join('\n') : 'Press Run to see the output here'
       if (atEnd) output.scrollTop = output.scrollHeight
       reload.disabled = restart.disabled = stop.disabled = state === 'idle'
+      if (wantsDebug && !debug.connected && state === 'running') await debugRequest('debug.attach')
     } catch (error) {
       output.textContent = error instanceof Error ? error.message : String(error)
     }

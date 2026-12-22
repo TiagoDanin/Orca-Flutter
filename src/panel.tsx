@@ -3,7 +3,6 @@
 // three buttons of the original header (new project, DevTools, doctor) live in the sections instead.
 import {
   atom,
-  Button,
   Collapsible,
   Grid,
   Heading,
@@ -18,10 +17,10 @@ import {
   set
 } from 'orca'
 import { fail, guarded, result } from './panel-common'
-import { Configurations, configuration, refreshConfigurations } from './panel-configuration'
+import { Configurations, configuration, isEditing, newConfiguration, refreshConfigurations } from './panel-configuration'
 import { Build, refreshBuildTargets } from './panel-build'
 import { Tests, applyTests, refreshTests } from './panel-tests'
-import { Dependencies, DeviceLog, Emulators, FlutterVersions, Widgets, applyLog } from './panel-tools'
+import { Dependencies, DeviceLog, FlutterVersions, NewEmulator, Widgets, applyLog, toggleEmulatorForm } from './panel-tools'
 
 type Device = { id: string; name: string; platform: string; platformType?: string | null; emulatorId?: string | null }
 type Emulator = { id: string; name: string; platform: string; platformType?: string | null }
@@ -49,6 +48,9 @@ const DEVTOOLS_PAGES: { id: string; title: string; icon: string; needsSession?: 
 ]
 
 const DEVICE_ICONS: Record<string, string> = { android: 'rocket', ios: 'rocket', web: 'globe' }
+
+const PLATFORM_NAMES: Record<string, string> = { android: 'Android', ios: 'iOS', web: 'Web', macos: 'macOS', windows: 'Windows', linux: 'Linux', fuchsia: 'Fuchsia' }
+const platformName = (type: string | null | undefined): string => PLATFORM_NAMES[type ?? ''] ?? type ?? ''
 
 // Everyone with commits in the repository; src/manifest.test.mjs keeps it in step with git.
 const CONTRIBUTORS = ['Tiago Danin', 'Sergio Malkin', 'Josue Erazo']
@@ -152,31 +154,26 @@ function appChanged(): void {
   void refreshBuildTargets()
 }
 
-// The main action of the page: start a run, or control the one in progress.
-function RunControls() {
+function DebugSessions() {
   const current = read(session)
-  if (current) {
-    return (
-      <Stack gap="xs">
-        <List label="Debug sessions">
-          <ListItem icon="bug" title={current.title} description={current.device ?? undefined} current />
-        </List>
-        <Row gap="xs" wrap>
-          <Button icon="zap" onPress={() => void act('hotReload')}>Reload</Button>
-          <Button variant="outline" icon="refresh" onPress={() => void act('hotRestart')}>Restart</Button>
-          <Button variant="outline" tone="danger" icon="stop" onPress={() => void act('stop')}>Stop</Button>
-          <Button variant="ghost" onPress={() => void act('rerun')}>Rerun</Button>
-        </Row>
-      </Stack>
-    )
-  }
   return (
-    <Row gap="xs" wrap>
-      <Button icon="play" onPress={() => void act('run')}>Run</Button>
-      <Button variant="outline" onPress={() => void act('runProfile')}>Profile</Button>
-      <Button variant="outline" onPress={() => void act('runRelease')}>Release</Button>
-      <Button variant="ghost" onPress={() => void act('attach')}>Attach</Button>
-    </Row>
+    <Stack gap="xs">
+      <Heading>Debug Sessions</Heading>
+      {current ? (
+        <>
+          <List label="Debug sessions">
+            <ListItem icon="bug" title={current.title} description={current.device ?? undefined} current />
+          </List>
+          <Row gap="xs">
+            <IconButton icon="zap" label="Hot Reload" onPress={() => void act('hotReload')} />
+            <IconButton icon="refresh" label="Hot Restart" onPress={() => void act('hotRestart')} />
+            <IconButton icon="stop" label="Stop" onPress={() => void act('stop')} />
+          </Row>
+        </>
+      ) : (
+        <Text muted>No debug sessions</Text>
+      )}
+    </Stack>
   )
 }
 
@@ -191,36 +188,42 @@ function Devices() {
     <Stack gap="xs">
       <Row justify="between">
         <Heading>Devices</Heading>
-        <IconButton icon="refresh" label="Refresh devices" onPress={() => void refreshDevices()} />
+        <Row gap="xs">
+          <IconButton icon="add" label="New emulator" onPress={toggleEmulatorForm} />
+          <IconButton icon="refresh" label="Refresh devices" onPress={() => (void refreshDevices(), void refreshEmulators())} />
+        </Row>
       </Row>
-      {list.length === 0 ? <Text muted>Connect a device or enable a platform</Text> : null}
+      <NewEmulator onCreated={() => void refreshEmulators()} />
+      {list.length === 0 && offline.length === 0 ? <Text muted>Connect a device or create an emulator</Text> : null}
+      {/* One list: what is ready to run first, then what a press starts. */}
       <List label="Devices">
         {list.map((d) => (
           <ListItem
             key={d.id}
             icon={DEVICE_ICONS[d.platformType ?? ''] ?? 'terminal'}
             title={d.name}
+            description={[platformName(d.platformType) === d.name ? '' : platformName(d.platformType), d.id === chosen ? 'selected for Run' : ''].filter(Boolean).join(' · ') || undefined}
             current={d.id === chosen}
             onPress={() => void pick(d.id)}
           />
         ))}
-        {platforms.map((p) => (
-          <ListItem key={p} title={`Enable ${p} for this project`} onPress={() => void enablePlatform(p)} />
+        {offline.map((e) => (
+          <ListItem
+            key={`emulator:${e.id}`}
+            icon="play"
+            title={e.name}
+            description={`${platformName(e.platformType)} emulator · press to start`}
+            onPress={() => void launchEmulator(e.id)}
+          />
         ))}
       </List>
-      {offline.length > 0 ? (
-        <>
-          <Text muted size="xs">Offline Emulators</Text>
-          <List label="Offline emulators">
-            {offline.map((e) => (
-              <ListItem key={e.id} icon="play" title={e.name} description={e.platform} onPress={() => void launchEmulator(e.id)} />
-            ))}
-          </List>
-        </>
+      {platforms.length > 0 ? (
+        <List label="Platforms to enable">
+          {platforms.map((p) => (
+            <ListItem key={p} icon="add" title={`Enable ${platformName(p)} for this project`} onPress={() => void enablePlatform(p)} />
+          ))}
+        </List>
       ) : null}
-      <Collapsible title="New emulator">
-        <Emulators />
-      </Collapsible>
     </Stack>
   )
 }
@@ -265,9 +268,16 @@ function DevTools() {
 
 type Tool = { id: string; title: string; icon: string }
 
-// What the Dart-Code extension spreads over the debug toolbar, the palette and the Problems and Dependencies
-// views. Orca has none of those, so each group sits in its section of the page.
-const TOOL_GROUPS: Record<'debug' | 'project' | 'sdk', Tool[]> = {
+// What the Dart-Code extension spreads over the debug toolbar, the palette and the Problems, Testing and
+// Dependencies views. Orca has none of those, so they are grouped here, collapsed, under one heading.
+const TOOL_GROUPS: Record<'run' | 'debug' | 'project' | 'sdk', Tool[]> = {
+  run: [
+      { id: 'run', title: 'Run', icon: 'play' },
+      { id: 'runProfile', title: 'Profile', icon: 'gauge' },
+      { id: 'runRelease', title: 'Release', icon: 'rocket' },
+      { id: 'attach', title: 'Attach', icon: 'link' },
+      { id: 'rerun', title: 'Rerun', icon: 'refresh' }
+  ],
   debug: [
       { id: 'inspectWidget', title: 'Inspect Widget', icon: 'search' },
       { id: 'cancelInspectWidget', title: 'Cancel Inspect', icon: 'close' },
@@ -343,50 +353,57 @@ function Problems() {
   )
 }
 
-// Everything that is not running the app, one collapsed section per task.
-function Sections() {
+function FlutterTools() {
   return (
     <Stack gap="xs">
-      <Collapsible title="Debug" description="DevTools, widget tree, device log, toggles">
-        <Stack gap="sm">
-          <DevTools />
+      <Heading>Flutter Tools</Heading>
+      <Collapsible title="Run" defaultOpen>
+        <ToolList tools={TOOL_GROUPS.run} />
+      </Collapsible>
+      <Collapsible title="Debug">
+        <Stack gap="xs">
+          <ToolList tools={TOOL_GROUPS.debug} />
           <Collapsible title="Widget tree">
             <Widgets />
           </Collapsible>
           <Collapsible title="Device log">
             <DeviceLog />
           </Collapsible>
-          <Collapsible title="Visual toggles and dumps">
-            <ToolList tools={TOOL_GROUPS.debug} />
+        </Stack>
+      </Collapsible>
+      <Collapsible title="Project">
+        <Stack gap="xs">
+          <ToolList tools={TOOL_GROUPS.project} />
+          <List label="Configuration tools">
+            <ListItem icon="add" title="New launch configuration" onPress={newConfiguration} />
+          </List>
+          <Collapsible title="Dependencies">
+            <Dependencies />
           </Collapsible>
         </Stack>
       </Collapsible>
-      <Collapsible title="Tests" description="Run, rerun failed, coverage">
+      <Collapsible title="Tests">
         <Tests />
       </Collapsible>
-      <Collapsible title="Build" description="APK, App Bundle, IPA, web, desktop">
+      <Collapsible title="Build">
         <Build />
       </Collapsible>
-      <Collapsible title="Project" description="Packages, problems, code generation">
-        <Stack gap="sm">
+      <Collapsible title="SDK">
+        <Stack gap="xs">
+          <ToolList tools={TOOL_GROUPS.sdk} />
+          <Collapsible title="Flutter version (FVM)">
+            <FlutterVersions />
+          </Collapsible>
+        </Stack>
+      </Collapsible>
+      <Collapsible title="Problems">
+        <Stack gap="xs">
           <List label="Problem tools">
             <ListItem icon="search" title="Analyze" onPress={() => void analyze()} />
             <ListItem icon="wrench" title="Dart Fix" onPress={() => void act('fixApply')} />
             <ListItem icon="code" title="Dart Format" onPress={() => void act('format')} />
           </List>
           <Problems />
-          <Collapsible title="Dependencies">
-            <Dependencies />
-          </Collapsible>
-          <ToolList tools={TOOL_GROUPS.project} />
-        </Stack>
-      </Collapsible>
-      <Collapsible title="Flutter SDK" description="Doctor, upgrade, FVM versions">
-        <Stack gap="sm">
-          <ToolList tools={TOOL_GROUPS.sdk} />
-          <Collapsible title="Flutter version (FVM)">
-            <FlutterVersions />
-          </Collapsible>
         </Stack>
       </Collapsible>
     </Stack>
@@ -406,10 +423,18 @@ export default function Panel() {
         </Row>
       </Stack>
       {last ? <Text tone={last.tone}>{last.text}</Text> : null}
-      <Configurations onAppChange={appChanged} />
-      <RunControls />
-      <Devices />
-      <Sections />
+      {/* The form takes the page, so it shows wherever it was opened from. */}
+      {isEditing() ? (
+        <Configurations onAppChange={appChanged} />
+      ) : (
+        <>
+          <Configurations onAppChange={appChanged} />
+          <DebugSessions />
+          <Devices />
+          <DevTools />
+          <FlutterTools />
+        </>
+      )}
     </Stack>
   )
 }

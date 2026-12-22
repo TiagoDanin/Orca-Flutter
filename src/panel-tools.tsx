@@ -1,5 +1,5 @@
 // Widget tree, device log, new emulator, dependencies and FVM; panel.tsx places each in its section.
-import { atom, Button, CodeView, IconButton, Input, List, ListItem, Row, Stack, Switch, Text, Tree, plugin, read, set } from 'orca'
+import { atom, Button, CodeView, IconButton, Input, List, ListItem, Row, Spinner, Stack, Switch, Text, Tree, plugin, read, set } from 'orca'
 import { guarded } from './panel-common'
 
 type Node = { key: string; label: string; description?: string; children?: Node[] }
@@ -70,11 +70,44 @@ export function DeviceLog() {
   )
 }
 
-export function Emulators() {
+const emulatorForm = atom(false)
+const creating = atom(false)
+
+export const toggleEmulatorForm = (): void => set(emulatorForm, !read(emulatorForm))
+
+// The form behind the + of Devices. `onCreated` reloads the list so the new emulator shows.
+export function NewEmulator({ onCreated }: { onCreated: () => void }) {
+  if (!read(emulatorForm)) return null
+  const create = async () => {
+    if (read(creating) || !read(emulatorName)) return
+    set(creating, true)
+    // The form stays open with the name when it fails, so it can be fixed.
+    await guarded(async () => {
+      const { message } = await plugin.request('flutter.createEmulator', { name: read(emulatorName) }, { timeoutMs: 120000 })
+      set(emulatorName, '')
+      set(emulatorForm, false)
+      onCreated()
+      return message
+    })
+    set(creating, false)
+  }
   return (
     <Stack gap="xs">
-      <Input label="New Android emulator name" placeholder="pixel_dev" value={read(emulatorName)} onChange={(v: string) => set(emulatorName, v)} />
-      <Button onPress={() => void ask('flutter.createEmulator', { name: read(emulatorName) })}>Create emulator</Button>
+      <Input
+        label="New Android emulator"
+        placeholder="Name, such as pixel_dev"
+        value={read(emulatorName)}
+        onChange={(v: string) => set(emulatorName, v)}
+        onSubmit={() => void create()}
+      />
+      {read(creating) ? (
+        <Spinner label="Creating the emulator" />
+      ) : (
+        <Row gap="xs">
+          <Button size="sm" disabled={!read(emulatorName)} onPress={() => void create()}>Create</Button>
+          <Button size="sm" variant="ghost" onPress={toggleEmulatorForm}>Cancel</Button>
+        </Row>
+      )}
     </Stack>
   )
 }
