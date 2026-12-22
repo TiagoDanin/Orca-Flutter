@@ -105,9 +105,20 @@ Device and emulator listing and FVM detection work on local workspaces only. SSH
 ## Development
 
 ```
-node --test src/*.test.mjs
-orca plugin validate .
+node --test "src/**/*.test.mjs"
+orca plugin check .
 ```
+
+The source has one folder per Orca runtime, plus the manifest at the root:
+
+| Folder | Contents |
+| --- | --- |
+| `src/worker/` | The Node worker. `main.mjs` connects it to Orca, `session.mjs` wires the modules, `actions.mjs` holds the palette commands, `panel-requests.mjs` what the panel may ask, `save-hook.mjs` what happens on save. |
+| `src/worker/<domain>/` | One folder per domain: `core` (workspace, SDK, shell, processes), `run`, `launch`, `devices`, `project`, `testing`, `devtools`, `ide`. |
+| `src/panel/` | The sidebar panel: `panel.tsx` composes it, with one file per section. |
+| `src/editor/` | The Dart IDE editor frame and its CodeMirror bundle. |
+
+Tests sit next to what they cover. `src/manifest.test.mjs` checks the manifest against the worker and the panel.
 
 The tests check the parsers against real CLI output, `dart format` through the real `dart`, and that the manifest, the worker and the panel agree on command and request names.
 
@@ -117,4 +128,4 @@ They are not Git submodules because Orca refuses to install or list a plugin who
 
 ## Credits and license
 
-MIT, see `LICENSE`. The Dart grammar in `syntaxes/dart.tmLanguage.json` comes from `dart-lang/dart-syntax-highlight` (BSD-3, see `syntaxes/dart-LICENSE.txt`). `editor/codemirror.js` is [CodeMirror](https://codemirror.net) (MIT, see `editor/codemirror-LICENSE.txt`), rebuilt with `scripts/bundle-codemirror.sh`. The file templates are built from the Dart-Code snippets. The icon is the Flutter logo, a Google trademark.
+MIT, see `LICENSE`. The Dart grammar in `syntaxes/dart.tmLanguage.json` comes from `dart-lang/dart-syntax-highlight` (BSD-3, see `syntaxes/dart-LICENSE.txt`). `src/editor/codemirror.js` is [CodeMirror](https://codemirror.net) (MIT, see `src/editor/codemirror-LICENSE.txt`), rebuilt with `scripts/bundle-codemirror.sh`. The file templates are built from the Dart-Code snippets. The icon is the Flutter logo, a Google trademark.
