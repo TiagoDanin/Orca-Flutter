@@ -17,7 +17,8 @@ function fixture() {
     'terminal.list': () => ({ terminals: created.map((id) => ({ id })), truncated: false }),
     'terminal.read': () => ({ lines: ['Flutter run key commands.'] })
   }
-  const orca = { host: { call: async (method, params) => host[method](params) }, settings: { get: async () => 'path' } }
+  host['notifications.show'] = () => ({})
+  const orca = { host: { call: async (method, params) => host[method](params) }, settings: { get: async () => 'path' }, log: () => {} }
   return { session: createSession(orca, () => {}), host, created }
 }
 
@@ -70,12 +71,64 @@ test('only a complete list confirming closure ends a run on read failure', async
   assert.equal(session.snapshot().state, 'idle')
 })
 
-test('another workspace cannot focus the old run or send reload, restart or stop', async () => {
-  const { session, host } = fixture()
+test('each workspace has its own run, and keys and state follow the focused one', async () => {
+  const { session, host, created } = fixture()
+  const sent = []
+  host['terminal.sendText'] = ({ terminalId, text }) => sent.push(terminalId + text)
+  host['workspace.list'] = () => ({ workspaces: ['A', 'B'].map((id) => ({ id, path: process.cwd() })) })
   await session.startRun()
   host['workspace.readContext'] = () => ({ workspaceId: 'B' })
-  await assert.rejects(session.startRun(), /another workspace/)
-  for (const key of ['r', 'R', 'q']) await assert.rejects(session.sendKey(key), /Switch to the workspace/)
+  session.focus('B')
+  assert.equal(session.snapshot().state, 'idle')
+  await assert.rejects(session.sendKey('q'), /Nothing is running/)
+  await session.startRun('runProfile')
+  assert.equal(created.length, 2)
+  await session.sendKey('r')
+  host['workspace.readContext'] = () => ({ workspaceId: 'A' })
+  session.focus('A')
+  assert.equal(session.snapshot().session.title, 'Run')
+  await session.sendKey('R')
+  assert.deepEqual(sent, ['2r', '1R'])
+  host['terminal.read'] = ({ terminalId }) => ({ lines: [terminalId === '1' ? 'Application finished.' : 'Flutter run key commands.'] })
+  await session.tick()
+  assert.equal(session.snapshot().state, 'idle')
+  session.focus('B')
+  assert.equal(session.snapshot().state, 'running')
+})
+
+test('reload on save keeps working after a failed reload and in a remote workspace', async () => {
+  const { session, host } = fixture()
+  const sent = []
+  host['terminal.sendText'] = ({ text }) => sent.push(text)
+  host['workspace.list'] = () => ({ workspaces: [{ id: 'A', path: '/srv/app', hostId: 'ssh' }] })
+  const save = { workspaceId: 'A', path: '/srv/app/lib/main.dart' }
+  await session.startRun()
+  await session.tick()
+  await session.reloadForSave(save)()
+  await session.reloadForSave(save)()
+  host['terminal.read'] = () => ({ lines: ['Performing hot reload...', 'Try again after fixing the above error(s).'] })
+  await session.tick()
+  assert.equal(session.snapshot().state, 'running')
+  await session.reloadForSave(save)()
+  assert.deepEqual(sent, ['r', 'r', 'r'])
+})
+
+test('a failed desktop build on macOS or Linux ends the run', async () => {
+  const { session, host } = fixture()
+  await session.startRun()
+  host['terminal.read'] = () => ({ lines: ['Building macOS application...', 'Build process failed'] })
+  await session.tick()
+  assert.equal(session.snapshot().state, 'idle')
+})
+
+test('a run in a removed workspace is dropped', async () => {
+  const { session, host } = fixture()
+  await session.startRun()
+  host['terminal.read'] = unavailable
+  host['terminal.list'] = unavailable
+  host['workspace.list'] = () => ({ workspaces: [] })
+  await session.tick()
+  assert.equal(session.snapshot().state, 'idle')
 })
 
 test('reload on save checks workspace, file root, debug mode and the original terminal', async () => {

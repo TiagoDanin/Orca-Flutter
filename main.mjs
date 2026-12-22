@@ -112,15 +112,17 @@ export default async function activate(orca) {
 
   // The panel lists devices and projects of the focused workspace, so it reloads them when another gets focus.
   // The event also fires when terminals open or close, and the first one is the current context.
+  // The status bar and the panel show the run of the focused workspace.
   let focusedId
   orca.events.on('workspace.changed', ({ context }) => {
     const id = context?.workspaceId ?? null
+    session.focus(id)
     if (focusedId !== undefined && id !== focusedId) orca.panels.post('flutter.workspace', {})
     focusedId = id
   })
 
   // Runs on an explicit save from an editor tab (not autosave), before the file is written.
-  let reloadTimer
+  const reloadTimers = new Map() // one per workspace, so a save in one does not cancel another's reload
   orca.hooks.on('editor.save.before', async (event, next) => {
     if (!event.path.endsWith('.dart')) return
     const reload = session.reloadForSave(event)
@@ -131,11 +133,11 @@ export default async function activate(orca) {
       if (formatted !== null && formatted !== event.text) result = next({ ...event, text: formatted })
     }
     if (reload && (await orca.settings.get('hotReloadOnSave')) !== false) {
-      clearTimeout(reloadTimer)
+      clearTimeout(reloadTimers.get(event.workspaceId))
       // Wait for the write to land; nothing happens when no run is active.
-      reloadTimer = setTimeout(() => {
+      reloadTimers.set(event.workspaceId, setTimeout(() => {
         reload().catch((e) => orca.log(String(e?.message ?? e)))
-      }, 700)
+      }, 700))
     }
     return result
   })
