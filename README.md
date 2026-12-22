@@ -14,7 +14,7 @@ Status: early. The pure logic is tested against the real `flutter` and `dart` CL
 | Flutter sidebar | `Flutter: Open Sidebar` opens the same sidebar the VS Code extension shows (Debug Sessions, Devices, DevTools, DevTools Extensions) in a browser tab inside Orca, split to the right. DevTools draws it; the plugin provides the `Editor` service in the Dart Tooling Daemon (devices, debug sessions, select device, enable platform, hot reload and restart, open DevTools page, navigate to code). |
 | DevTools | Inspector, Performance, CPU Profiler, Memory, Network, Logging, App Size, Deep Links, DTD Tools and the extensions of your packages (`/<name>_ext`) open in a tab inside Orca, connected to the running app. The plugin starts its own DTD and DevTools server, and registers the app's VM service in DTD. |
 | Widget Preview | `Flutter: Start Widget Preview` runs `flutter widget-preview start --machine --web-server` wired to the same DTD and DevTools server, and opens it in a tab inside Orca. |
-| Devices | Device list from `flutter devices --machine` with the selected one marked, "Enable web/macos/android for this project" for the platforms of your devices and emulators that the project lacks (`flutter config --enable-<p>` if disabled, then `flutter create --platforms <p> --empty .`, as Dart-Code does), emulator list and launch. Pressing the device in the status bar switches to the next one. |
+| Devices | One list: the devices from `flutter devices --machine`, with the one selected for Run marked, then the emulators that are not running, which start on press. The + button creates an Android emulator. "Enable <platform> for this project" shows for the platforms of your devices and emulators that the project lacks (`flutter config --enable-<p>` if disabled, then `flutter create --platforms <p> --empty .`, as Dart-Code does). Pressing the device in the status bar switches to the next one. |
 | Status bar | Selected device and run state (idle, starting, running, reloading, restarting). |
 | Problems | `dart analyze` results in a list. Clicking a problem opens the file. Dart Fix and Dart Format buttons. |
 | Project | Pub get, upgrade, outdated and add (and add dev), build_runner, gen-l10n, clean, get and clean for all projects, dart doc, tests and coverage, Flutter doctor, upgrade and create, open in Xcode and Android Studio, copy the VM service and DTD URIs. |
@@ -22,8 +22,8 @@ Status: early. The pure logic is tested against the real `flutter` and `dart` CL
 | Configurations | Panel editor of `.vscode/launch.json` entries (entry point, flavor, dart defines, `cwd`, `env`, device id, other arguments), and an app picker for monorepos. |
 | Build | `flutter build` for APK, App Bundle, IPA, iOS, web, macOS, Windows and Linux, with the flavor and dart defines of the selected configuration. |
 | Tests | Tree of files, groups and tests. Run all, a file, a group, one test or only the failed ones, with line coverage per file. |
-| Dart IDE editor | The default editor for `.dart` files (Source stays in the view toggle), laid out like DartPad: CodeMirror with syntax colors, problems and the run console on the side, Run, Reload, Restart and Stop on top. Completion, definition, documentation on hover, quick fixes and refactors, rename and snippets through `dart language-server`; breakpoints, stepping, variables and expression evaluation through the VM service. |
-| Inspect and project | Widget tree that opens the source, device log (Android, iOS simulator), new Android emulator, dependencies with upgrade and remove, FVM versions, Flutter SDK path setting. |
+| Dart IDE editor | The default editor for `.dart` files (Source stays in the view toggle), laid out like DartPad: CodeMirror with syntax colors, problems and the run console on the side, Run, Reload, Restart and Stop on top. Completion, definition, documentation on hover, quick fixes and refactors, rename and snippets through `dart language-server`; breakpoints, stepping, variables and expression evaluation through the VM service. Click a line number (or press F9) to set a breakpoint: the debugger attaches to the debug run by itself, including one you start afterwards. F12 goes to the definition, F2 renames and `Ctrl+.` (`Cmd+.` on macOS) opens Refactor / Fix. |
+| Inspect and project | Widget tree that opens the source, device log (Android, iOS simulator), dependencies with upgrade and remove, FVM versions, Flutter SDK path setting. |
 
 ## FVM
 
@@ -31,7 +31,7 @@ Every command runs through `fvm flutter` and `fvm dart` when the project pins a 
 
 ## Install
 
-The plugin runs code in a worker, so Orca asks for approval. From the plugin folder:
+Needs Orca 1.4.280 or newer. The plugin runs code in a worker, so Orca asks for approval. From the plugin folder:
 
 ```
 orca plugin dev load .
@@ -44,9 +44,17 @@ Orca prints the fingerprint on the first call. After a change that adds access, 
 
 Select a workspace, then use any of these:
 
-- The Flutter panel in the right sidebar, with a button for every action.
-- The command palette (`Ctrl+Shift+J`): type `Flutter`.
+- The Flutter panel in the right sidebar.
+- The command palette (`Ctrl+Shift+J`): type `Flutter`. Open Sidebar and Upgrade Packages (`--major-versions`) are only there.
 - Shortcuts: Run `Ctrl+Shift+X`, Hot Reload `Ctrl+Shift+L`, Hot Restart `Ctrl+Shift+K`, Doctor `Ctrl+Shift+S`, Run Tests `Ctrl+Shift+U`, Create Project `Ctrl+Shift+P`. They are Cmd on macOS.
+
+The panel is one page, from top to bottom:
+
+- **Configuration**: the launch configurations and, in a monorepo, the app picker. Hidden when there is a single app without `launch.json` entries.
+- **Debug Sessions**: the run of the focused workspace, with Hot Reload, Hot Restart and Stop.
+- **Devices**: devices and emulators.
+- **DevTools**: the DevTools pages and the extensions of your packages.
+- **Flutter Tools**: collapsible groups Run (Run, Profile, Release, Attach, Rerun), Debug, Project, Tests, Build, SDK and Problems.
 
 Settings, under the plugin in Orca's Settings:
 
@@ -65,7 +73,8 @@ Orca has no launch contribution point, so Run reads the workspace's `.vscode/lau
 `.vscode/tasks.json`, like Dart-Code:
 
 - The **Configuration** section at the top of the panel lists every `dart`/`flutter` entry. Click one to
-  select it; the choice is stored per plugin and resolved again on each run, so edits apply.
+  select it, and click it again to clear it; the choice is stored per plugin and resolved again on each run, so edits apply.
+- Without any entry, create the first one in **Flutter Tools > Project > New launch configuration**.
 - Run, Profile, Release and Attach append that entry's `args` (`--flavor uat --no-dds` …) and run its
   `preLaunchTask` command before `flutter run`: `./setup_env.sh uat && fvm flutter run --flavor uat -d <device>`.
 - `preLaunchTask` matches a `label` in `.vscode/tasks.json`; a task with no `command` is skipped.
