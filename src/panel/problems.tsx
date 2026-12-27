@@ -11,14 +11,14 @@ const analyze = () =>
     set(problems, null)
     const found = await plugin.request('flutter.analyze', {}, { timeoutMs: 120000 })
     set(problems, found.problems)
-    return found.problems.length === 0 ? 'No problems found.' : `${found.problems.length} problems.`
+    return found.problems.length === 0 ? '未发现问题。' : `${found.problems.length} 个问题。`
   })
 
 function ProblemList() {
   const list = read(problems)
   if (list === null) return null
   return (
-    <List label="Problems">
+    <List label="问题">
       {list.slice(0, 50).map((p, i) => (
         <ListItem
           key={`${p.file}:${p.line}:${i}`}
@@ -35,10 +35,10 @@ function ProblemList() {
 export function Problems() {
   return (
     <Stack gap="xs">
-      <List label="Problem tools">
-        <ListItem icon="search" title="Analyze" onPress={() => void analyze()} />
-        <ListItem icon="wrench" title="Dart Fix" onPress={() => void act('fixApply')} />
-        <ListItem icon="code" title="Dart Format" onPress={() => void act('format')} />
+      <List label="问题工具">
+        <ListItem icon="search" title="分析" onPress={() => void analyze()} />
+        <ListItem icon="wrench" title="Dart 修复" onPress={() => void act('fixApply')} />
+        <ListItem icon="code" title="Dart 格式化" onPress={() => void act('format')} />
       </List>
       <ProblemList />
     </Stack>

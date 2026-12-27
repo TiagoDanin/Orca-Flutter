@@ -61,18 +61,18 @@ function Editor() {
   const { form } = current
   return (
     <Stack gap="xs">
-      <Heading>{current.original === null ? 'New configuration' : `Edit ${current.original}`}</Heading>
-      <Input label="Name" value={form.name} onChange={change('name')} />
-      <Input label="Entry point" placeholder="lib/main.dart" value={form.program} onChange={change('program')} />
-      <Input label="Flavor" value={form.flavor} onChange={change('flavor')} />
-      <Textarea label="Dart defines (KEY=value per line)" rows={3} value={form.dartDefines} onChange={change('dartDefines')} />
-      <Input label="Working folder (cwd)" placeholder="apps/mobile" value={form.cwd} onChange={change('cwd')} />
-      <Textarea label="Environment (KEY=value per line)" rows={2} value={form.env} onChange={change('env')} />
-      <Input label="Device id (empty: the selected device)" value={form.deviceId} onChange={change('deviceId')} />
-      <Textarea label="Other arguments (one per line)" rows={2} value={form.args} onChange={change('args')} />
-      <Text muted size="xs">Saving rewrites this entry of .vscode/launch.json. Comments inside the entry are lost.</Text>
+      <Heading>{current.original === null ? '新建配置' : `编辑 ${current.original}`}</Heading>
+      <Input label="名称" value={form.name} onChange={change('name')} />
+      <Input label="入口文件" placeholder="lib/main.dart" value={form.program} onChange={change('program')} />
+      <Input label="构建变体（Flavor）" value={form.flavor} onChange={change('flavor')} />
+      <Textarea label="Dart 定义（每行 KEY=value）" rows={3} value={form.dartDefines} onChange={change('dartDefines')} />
+      <Input label="工作目录（cwd）" placeholder="apps/mobile" value={form.cwd} onChange={change('cwd')} />
+      <Textarea label="环境变量（每行 KEY=value）" rows={2} value={form.env} onChange={change('env')} />
+      <Input label="设备 ID（留空：使用选中的设备）" value={form.deviceId} onChange={change('deviceId')} />
+      <Textarea label="其他参数（每行一个）" rows={2} value={form.args} onChange={change('args')} />
+      <Text muted size="xs">保存会重写 .vscode/launch.json 中的该条目，条目内的注释会丢失。</Text>
       <Row gap="xs">
-        <Button onPress={() => void save()}>Save</Button>
+        <Button onPress={() => void save()}>保存</Button>
         <Button variant="ghost" onPress={() => set(editing, null)}>
           Cancel
         </Button>
@@ -108,25 +108,25 @@ export function Configurations({ onAppChange }: { onAppChange: () => void }) {
     <Stack gap="xs">
       {projects.apps.length > 1 ? (
         <Select
-          label="App"
+          label="应用"
           value={projects.selected ?? undefined}
-          options={projects.apps.map((app) => ({ value: app, label: app === '.' ? 'Workspace root' : app }))}
+          options={projects.apps.map((app) => ({ value: app, label: app === '.' ? '工作区根目录' : app }))}
           onChange={(app: string) => void pickApp(app, onAppChange)}
         />
       ) : null}
       <Row justify="between">
-        <Heading>Configuration</Heading>
+        <Heading>配置</Heading>
         <Row gap="xs">
           {current ? (
-            <IconButton icon="edit" label="Edit configuration" onPress={() => set(editing, { original: current.name, form: current.form })} />
+            <IconButton icon="edit" label="编辑配置" onPress={() => set(editing, { original: current.name, form: current.form })} />
           ) : null}
-          <IconButton icon="add" label="New configuration" onPress={newConfiguration} />
+          <IconButton icon="add" label="新建配置" onPress={newConfiguration} />
         </Row>
       </Row>
       {list.length === 0 ? (
-        <Text muted>No launch.json configurations</Text>
+        <Text muted>没有 launch.json 配置</Text>
       ) : (
-        <List label="Launch configurations">
+        <List label="启动配置">
           {list.map((c) => (
             <ListItem
               key={c.name}

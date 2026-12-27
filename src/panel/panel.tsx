@@ -47,8 +47,8 @@ export default function Panel() {
         <Heading>Flutter for Orca</Heading>
         {/* Orca shows tooltips only on buttons, whose padding would indent the text, so the icon holds it. */}
         <Row gap="xs" align="center">
-          <Text muted size="xs">(unofficial) by community</Text>
-          <IconButton icon="info" label="Contributors" tooltip={CONTRIBUTORS.join(', ')} variant="ghost" size="sm" />
+          <Text muted size="xs">(非官方) 由社区提供</Text>
+          <IconButton icon="info" label="贡献者" tooltip={CONTRIBUTORS.join(', ')} variant="ghost" size="sm" />
         </Row>
       </Stack>
       {last ? <Text tone={last.tone}>{last.text}</Text> : null}

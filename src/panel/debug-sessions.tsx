@@ -7,20 +7,20 @@ export function DebugSessions() {
   const current = read(session)
   return (
     <Stack gap="xs">
-      <Heading>Debug Sessions</Heading>
+      <Heading>调试会话</Heading>
       {current ? (
         <>
-          <List label="Debug sessions">
+          <List label="调试会话">
             <ListItem icon="bug" title={current.title} description={current.device ?? undefined} current />
           </List>
           <Row gap="xs">
-            <IconButton icon="zap" label="Hot Reload" onPress={() => void act('hotReload')} />
-            <IconButton icon="refresh" label="Hot Restart" onPress={() => void act('hotRestart')} />
-            <IconButton icon="stop" label="Stop" onPress={() => void act('stop')} />
+            <IconButton icon="zap" label="热重载" onPress={() => void act('hotReload')} />
+            <IconButton icon="refresh" label="热重启" onPress={() => void act('hotRestart')} />
+            <IconButton icon="stop" label="停止" onPress={() => void act('stop')} />
           </Row>
         </>
       ) : (
-        <Text muted>No debug sessions</Text>
+        <Text muted>没有调试会话</Text>
       )}
     </Stack>
   )

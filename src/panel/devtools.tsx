@@ -7,15 +7,15 @@ import { session } from './snapshot'
 // DevTools routes in the order of the Dart-Code sidebar (mirrored in src/worker/devtools/pages.mjs).
 // `needsSession`: greyed while nothing runs, as in the original.
 const DEVTOOLS_PAGES: { id: string; title: string; icon: string; needsSession?: boolean }[] = [
-  { id: 'inspector', title: 'Flutter Inspector', icon: 'search', needsSession: true },
-  { id: 'performance', title: 'Performance', icon: 'activity' },
-  { id: 'cpu-profiler', title: 'CPU Profiler', icon: 'gauge' },
-  { id: 'memory', title: 'Memory', icon: 'database' },
-  { id: 'network', title: 'Network', icon: 'globe' },
-  { id: 'logging', title: 'Logging', icon: 'file-text', needsSession: true },
-  { id: 'app-size', title: 'App Size', icon: 'package' },
-  { id: 'deep-links', title: 'Deep Links', icon: 'link' },
-  { id: 'dtd', title: 'DTD Tools', icon: 'settings' }
+  { id: 'inspector', title: 'Flutter 检查器', icon: 'search', needsSession: true },
+  { id: 'performance', title: '性能', icon: 'activity' },
+  { id: 'cpu-profiler', title: 'CPU 分析器', icon: 'gauge' },
+  { id: 'memory', title: '内存', icon: 'database' },
+  { id: 'network', title: '网络', icon: 'globe' },
+  { id: 'logging', title: '日志', icon: 'file-text', needsSession: true },
+  { id: 'app-size', title: '应用体积', icon: 'package' },
+  { id: 'deep-links', title: '深层链接', icon: 'link' },
+  { id: 'dtd', title: 'DTD 工具', icon: 'settings' }
 ]
 
 // A DevTools page opens in a browser tab inside Orca, connected to the running app.
@@ -28,11 +28,11 @@ export function DevTools() {
     <Stack gap="xs">
       <Row justify="between">
         <Heading>DevTools</Heading>
-        <IconButton icon="open-external" label="Open DevTools in the browser" onPress={() => void act('openDevTools')} />
+        <IconButton icon="open-external" label="在浏览器中打开 DevTools" onPress={() => void act('openDevTools')} />
       </Row>
       <Grid columns={2} gap="xs">
         {[0, 1].map((column) => (
-          <List key={column} label={column === 0 ? 'DevTools pages' : 'More DevTools pages'}>
+          <List key={column} label={column === 0 ? 'DevTools 页面' : '更多 DevTools 页面'}>
             {DEVTOOLS_PAGES.filter((_, i) => i % 2 === column).map((p) => (
               <ListItem
                 key={p.id}
@@ -47,8 +47,8 @@ export function DevTools() {
       </Grid>
       {extensions.length > 0 ? (
         <>
-          <Heading>DevTools Extensions</Heading>
-          <List label="DevTools extensions">
+          <Heading>DevTools 扩展</Heading>
+          <List label="DevTools 扩展">
             {extensions.map((name) => (
               <ListItem key={name} icon="puzzle" title={name} disabled={!running} onPress={() => void openPage(`${name}_ext`)} />
             ))}

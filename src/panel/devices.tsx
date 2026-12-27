@@ -81,18 +81,18 @@ function NewEmulator() {
   return (
     <Stack gap="xs">
       <Input
-        label="New Android emulator"
-        placeholder="Name, such as pixel_dev"
+        label="新建 Android 模拟器"
+        placeholder="名称，例如 pixel_dev"
         value={read(emulatorName)}
         onChange={(v: string) => set(emulatorName, v)}
         onSubmit={() => void create()}
       />
       {read(creating) ? (
-        <Spinner label="Creating the emulator" />
+        <Spinner label="正在创建模拟器" />
       ) : (
         <Row gap="xs">
-          <Button size="sm" disabled={!read(emulatorName)} onPress={() => void create()}>Create</Button>
-          <Button size="sm" variant="ghost" onPress={toggleEmulatorForm}>Cancel</Button>
+          <Button size="sm" disabled={!read(emulatorName)} onPress={() => void create()}>创建</Button>
+          <Button size="sm" variant="ghost" onPress={toggleEmulatorForm}>取消</Button>
         </Row>
       )}
     </Stack>
@@ -109,22 +109,22 @@ export function Devices() {
   return (
     <Stack gap="xs">
       <Row justify="between">
-        <Heading>Devices</Heading>
+        <Heading>设备</Heading>
         <Row gap="xs">
-          <IconButton icon="add" label="New emulator" onPress={toggleEmulatorForm} />
-          <IconButton icon="refresh" label="Refresh devices" onPress={() => (void refreshDevices(), void refreshEmulators())} />
+          <IconButton icon="add" label="新建模拟器" onPress={toggleEmulatorForm} />
+          <IconButton icon="refresh" label="刷新设备" onPress={() => (void refreshDevices(), void refreshEmulators())} />
         </Row>
       </Row>
       <NewEmulator />
-      {list.length === 0 && offline.length === 0 ? <Text muted>Connect a device or create an emulator</Text> : null}
+      {list.length === 0 && offline.length === 0 ? <Text muted>连接设备或创建模拟器</Text> : null}
       {/* One list: what is ready to run first, then what a press starts. */}
-      <List label="Devices">
+      <List label="设备">
         {list.map((d) => (
           <ListItem
             key={d.id}
             icon={DEVICE_ICONS[d.platformType ?? ''] ?? 'terminal'}
             title={d.name}
-            description={[platformName(d.platformType) === d.name ? '' : platformName(d.platformType), d.id === chosen ? 'selected for Run' : ''].filter(Boolean).join(' · ') || undefined}
+            description={[platformName(d.platformType) === d.name ? '' : platformName(d.platformType), d.id === chosen ? '已选择用于运行' : ''].filter(Boolean).join(' · ') || undefined}
             current={d.id === chosen}
             onPress={() => void ask('flutter.selectDevice', { id: d.id }, 60000)}
           />
@@ -134,15 +134,15 @@ export function Devices() {
             key={`emulator:${e.id}`}
             icon="play"
             title={e.name}
-            description={`${platformName(e.platformType)} emulator · press to start`}
+            description={`${platformName(e.platformType)} 模拟器 · 点击启动`}
             onPress={() => void launchEmulator(e.id)}
           />
         ))}
       </List>
       {platforms.length > 0 ? (
-        <List label="Platforms to enable">
+        <List label="可启用的平台">
           {platforms.map((p) => (
-            <ListItem key={p} icon="add" title={`Enable ${platformName(p)} for this project`} onPress={() => void ask('flutter.enablePlatform', { platform: p })} />
+            <ListItem key={p} icon="add" title={`为本项目启用 ${platformName(p)}`} onPress={() => void ask('flutter.enablePlatform', { platform: p })} />
           ))}
         </List>
       ) : null}

@@ -16,12 +16,12 @@ export function Widgets() {
   return (
     <Stack gap="xs">
       <Button variant="ghost" onPress={() => void refreshWidgets()}>
-        {items.length ? 'Refresh tree' : 'Load tree'}
+        {items.length ? '刷新树' : '加载树'}
       </Button>
       {items.length ? (
         <Tree label="Widgets" items={items} onSelect={({ key }: { key: string }) => void ask('flutter.openWidget', { key })} />
       ) : (
-        <Text muted>Needs a debug run</Text>
+        <Text muted>需要先运行调试</Text>
       )}
     </Stack>
   )
