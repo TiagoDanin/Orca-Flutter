@@ -21,30 +21,30 @@ export function FlutterVersions() {
     <Stack gap="xs">
       <Row gap="xs">
         <Button variant="ghost" onPress={() => void refreshFvm(false)}>
-          Installed
+          已安装
         </Button>
         <Button variant="ghost" onPress={() => void refreshFvm(true)}>
-          Releases
+          发布版本
         </Button>
       </Row>
-      {state && !state.available ? <Text muted>FVM was not found on PATH (https://fvm.app)</Text> : null}
-      <Input label="Version or channel" placeholder="stable" value={typed} onChange={(v: string) => set(version, v)} />
+      {state && !state.available ? <Text muted>在 PATH 中未找到 FVM（https://fvm.app）</Text> : null}
+      <Input label="版本或频道" placeholder="stable" value={typed} onChange={(v: string) => set(version, v)} />
       <Row gap="xs">
-        <Button onPress={() => void run('use')}>Use</Button>
+        <Button onPress={() => void run('use')}>使用</Button>
         <Button variant="ghost" onPress={() => void run('install')}>
-          Install
+          安装
         </Button>
-        <IconButton icon="delete" label="Remove this version" onPress={() => void run('remove')} />
+        <IconButton icon="delete" label="移除该版本" onPress={() => void run('remove')} />
       </Row>
       {state?.installed.length ? (
-        <List label="Installed SDKs">
+        <List label="已安装的 SDK">
           {state.installed.map((v) => (
             <ListItem key={v.name} icon="package" title={v.name} current={v.name === typed} onPress={() => set(version, v.name)} />
           ))}
         </List>
       ) : null}
       {state?.releases.length ? (
-        <List label="Flutter releases">
+        <List label="Flutter 发布版本">
           {state.releases.map((r) => (
             <ListItem key={`${r.channel}:${r.version}`} icon="download" title={r.version} description={r.channel} current={r.version === typed} onPress={() => set(version, r.version)} />
           ))}

@@ -21,20 +21,20 @@ export function Build() {
   const chosen = read(configuration)
   return (
     <Stack gap="xs">
-      <Text muted size="xs">{chosen ? `Uses the configuration ${chosen}` : 'No launch configuration selected'}</Text>
+      <Text muted size="xs">{chosen ? `使用配置 ${chosen}` : '未选择启动配置'}</Text>
       <RadioGroup
-        label="Mode"
+        label="模式"
         orientation="horizontal"
         value={read(mode)}
         options={[
-          { value: 'release', label: 'Release' },
-          { value: 'profile', label: 'Profile' },
-          { value: 'debug', label: 'Debug' }
+          { value: 'release', label: '发布' },
+          { value: 'profile', label: '性能' },
+          { value: 'debug', label: '调试' }
         ]}
         onChange={(value: string) => set(mode, value)}
       />
-      {list.length === 0 ? <Text muted>No platform folder to build for</Text> : null}
-      <List label="Build targets">
+      {list.length === 0 ? <Text muted>没有可构建的平台目录</Text> : null}
+      <List label="构建目标">
         {list.map((t) => (
           <ListItem key={t.id} icon="package" title={t.title} onPress={() => void build(t.id)} />
         ))}

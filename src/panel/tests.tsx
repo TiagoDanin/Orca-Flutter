@@ -55,42 +55,42 @@ export function Tests() {
     <Stack gap="xs">
       <Row gap="xs">
         {state.running ? (
-          <Button onPress={() => void cancel()}>Cancel</Button>
+          <Button onPress={() => void cancel()}>取消</Button>
         ) : (
           <>
-            <Button onPress={() => void run({})}>Run all</Button>
+            <Button onPress={() => void run({})}>运行全部</Button>
             <Button variant="ghost" disabled={failed === 0} onPress={() => void run({ onlyFailed: true })}>
-              Run failed
+              运行失败项
             </Button>
           </>
         )}
       </Row>
-      <Switch label="Collect coverage" checked={read(coverage)} onChange={(on: boolean) => set(coverage, on)} />
-      {state.running ? <Spinner label="Running tests" /> : null}
+      <Switch label="收集覆盖率" checked={read(coverage)} onChange={(on: boolean) => set(coverage, on)} />
+      {state.running ? <Spinner label="正在运行测试" /> : null}
       {state.error ? <Text tone="danger">{state.error}</Text> : null}
       {passed + failed + skipped > 0 ? (
         <Text tone={failed > 0 ? 'danger' : 'success'}>
-          {`${passed} passed · ${failed} failed · ${skipped} skipped`}
+          {`${passed} 通过 · ${failed} 失败 · ${skipped} 跳过`}
         </Text>
       ) : null}
       {key !== null && label !== null ? (
         <Stack gap="xs">
           <Text size="xs" truncate>{label}</Text>
           <Row gap="xs">
-            <Button size="sm" icon="play" disabled={state.running} onPress={() => void run({ key })}>Run this</Button>
-            <Button size="sm" variant="ghost" onPress={() => void open(key)}>Open file</Button>
+            <Button size="sm" icon="play" disabled={state.running} onPress={() => void run({ key })}>运行此项</Button>
+            <Button size="sm" variant="ghost" onPress={() => void open(key)}>打开文件</Button>
           </Row>
         </Stack>
       ) : null}
       {state.tree.length > 0 ? (
-        <Tree label="Tests" items={state.tree} selected={key ?? undefined} onSelect={(event: { key: string }) => set(picked, event.key)} />
+        <Tree label="测试" items={state.tree} selected={key ?? undefined} onSelect={(event: { key: string }) => set(picked, event.key)} />
       ) : (
-        <Text muted>No *_test.dart files under test/</Text>
+        <Text muted>test/ 下没有 *_test.dart 文件</Text>
       )}
       {state.coverage ? (
         <>
-          <Heading>{`Coverage ${state.coverage.percent}%`}</Heading>
-          <List label="Coverage by file">
+          <Heading>{`覆盖率 ${state.coverage.percent}%`}</Heading>
+          <List label="按文件的覆盖率">
             {state.coverage.files.map((f) => (
               <ListItem key={f.path} icon="file-text" title={f.file} description={`${f.percent}%`} onPress={() => void openCovered(f.path)} />
             ))}

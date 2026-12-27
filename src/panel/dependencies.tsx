@@ -18,10 +18,10 @@ function PackageActions({ p }: { p: Dependency }) {
     <Row gap="xs">
       <Text size="xs">{p.name}</Text>
       <Button size="sm" disabled={p.current === p.latest} onPress={() => void ask('flutter.upgradeDependency', { name: p.name, major })}>
-        Upgrade
+        升级
       </Button>
       <Button size="sm" variant="outline" tone="danger" onPress={() => void ask('flutter.removeDependency', { name: p.name })}>
-        Remove
+        移除
       </Button>
     </Row>
   )
@@ -33,12 +33,12 @@ export function Dependencies() {
   return (
     <Stack gap="xs">
       <Button variant="ghost" onPress={() => void refreshDependencies()}>
-        {list ? 'Refresh' : 'Load dependencies'}
+        {list ? '刷新' : '加载依赖'}
       </Button>
-      {list?.length === 0 ? <Text muted>No dependencies</Text> : null}
+      {list?.length === 0 ? <Text muted>没有依赖</Text> : null}
       {chosen ? <PackageActions p={chosen} /> : null}
       {list?.length ? (
-        <List label="Dependencies">
+        <List label="依赖">
           {list.map((p) => {
             const outdated = p.latest !== null && p.current !== p.latest
             return (
@@ -47,10 +47,10 @@ export function Dependencies() {
                 icon={p.discontinued ? 'warning' : outdated ? 'upload' : 'check'}
                 title={p.name}
                 description={[
-                  p.current ?? 'not resolved',
+                  p.current ?? '未解析',
                   outdated ? `→ ${p.latest}` : '',
-                  p.kind === 'dev' ? 'dev' : '',
-                  p.discontinued ? 'discontinued' : ''
+                  p.kind === 'dev' ? '开发依赖' : '',
+                  p.discontinued ? '已停更' : ''
                 ]
                   .filter(Boolean)
                   .join(' · ')}
